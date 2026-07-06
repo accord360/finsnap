@@ -1,0 +1,73 @@
+[package]
+name = "finsnap-api"
+version = "0.1.0"
+edition = "2024"
+default-run = "finsnap-api"
+
+[dependencies]
+finsnap-shared = { path = "../../packages/finsnap-shared", features = ["sqlx"] }
+
+# Web framework — like Go's chi/fiber or Python's FastAPI
+axum = { version = "0.8", features = ["macros"] }
+
+# Async runtime — like Go's goroutine scheduler, but explicit
+tokio = { version = "1", features = ["full"] }
+
+# JSON serialization — like Go's encoding/json or Python's pydantic
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# SQL query builder + driver — like Go's pgx but with type-safe query macros
+sqlx = { version = "0.8", features = [
+    "runtime-tokio-rustls", # async runtime + TLS
+    "postgres",             # postgres driver
+    "uuid",                 # UUID type support
+    "chrono",               # DateTime type support
+    "rust_decimal",         # NUMERIC/DECIMAL type support
+    "migrate",              # embedded migrations
+] }
+
+# UUID generation — like Go's google/uuid
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Date/time — like Go's time package or Python's datetime
+chrono = { version = "0.4", features = ["serde"] }
+
+# Precise decimal arithmetic for money — never use floats for currency!
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+
+# Read .env files — like Python's python-dotenv
+dotenvy = "0.15"
+
+# Ergonomic error types — eliminates boilerplate for custom errors
+thiserror = "2"
+
+# Password hashing for email/password auth
+bcrypt = "0.15"
+
+# Async SMTP client for sending OTP / verification emails
+mail-send = "0.5"
+
+# Structured logging + OpenTelemetry tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-opentelemetry = "0.28"
+opentelemetry = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.27", features = ["grpc-tonic"] }
+opentelemetry-semantic-conventions = "0.27"
+
+# Axum middleware — CORS, request tracing, etc.
+tower-http = { version = "0.6", features = ["trace", "cors"] }
+
+# JWT encoding/decoding — for the session tokens we issue after OAuth login
+jsonwebtoken = "9"
+
+# HTTP client — for validating tokens with Google / Meta APIs
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+
+[dev-dependencies]
+# ServiceExt::oneshot for driving the router in tests
+tower = { version = "0.5", features = ["util"] }
+# HTTP types for test requests
+http = "1"

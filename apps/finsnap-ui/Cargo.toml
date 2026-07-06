@@ -1,0 +1,51 @@
+[package]
+name = "finsnap-ui"
+version = "0.1.0"
+authors = ["Akshay Priyadarshi <akshayp1904@outlook.com>"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+finsnap-shared = { path = "../../packages/finsnap-shared" }
+# `logger` gives us dioxus::logger::init — one cross-platform logging setup
+# (browser console on web, stdout on native), no platform-specific code.
+dioxus = { version = "0.7.1", features = ["router", "logger"] }
+dioxus-icons = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Cross-platform HTTP client: uses the browser fetch API on wasm and
+# hyper/tokio on native, so the same api.rs works on web, desktop and mobile.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+uuid = { version = "1", features = ["serde"] }
+tracing = "0.1"
+dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version = "0.0.1", default-features = false }
+
+# getrandom must opt-in to JS APIs on wasm32-unknown-unknown
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "MediaQueryList"] }
+
+# Native (desktop + mobile) OAuth uses the RFC 8252 loopback flow in oauth.rs:
+# a local TcpListener for the redirect, and random/hashing for PKCE. The token
+# exchange happens on the server, so the app makes no HTTPS calls itself (the
+# API is plain http) — hence no TLS backend here, which also keeps `ring`/the
+# Android NDK out of the mobile build.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["net", "io-util"] }
+getrandom = "0.2"
+sha2 = "0.10"
+base64 = "0.22"
+urlencoding = "2.1"
+
+# Auto-opening the system browser for sign-in is desktop-only for now; mobile
+# falls back to the manual link in the UI (see oauth::native::open_browser).
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+open = "5"
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]

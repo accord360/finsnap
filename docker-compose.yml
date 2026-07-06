@@ -19,7 +19,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: splitwise
+      POSTGRES_DB: finsnap
     ports:
       - "5432:5432"
     volumes:
@@ -33,12 +33,12 @@ services:
   db_migrate:
     build:
       context: .
-      dockerfile: apps/splitwise-api/Dockerfile.migrate
+      dockerfile: apps/finsnap-api/Dockerfile.migrate
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://postgres:password@postgres:5432/splitwise
+      DATABASE_URL: postgres://postgres:password@postgres:5432/finsnap
     restart: "no"
 
 volumes:

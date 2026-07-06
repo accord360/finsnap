@@ -2099,6 +2099,71 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
+name = "finsnap-api"
+version = "0.1.0"
+dependencies = [
+ "axum 0.8.9",
+ "bcrypt",
+ "chrono",
+ "dotenvy",
+ "finsnap-shared",
+ "http",
+ "jsonwebtoken",
+ "mail-send",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry-semantic-conventions",
+ "opentelemetry_sdk",
+ "reqwest",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tower-http",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "finsnap-shared"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rust_decimal",
+ "serde",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
+name = "finsnap-ui"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "dioxus",
+ "dioxus-icons",
+ "dioxus-primitives",
+ "finsnap-shared",
+ "getrandom 0.2.17",
+ "open",
+ "reqwest",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "uuid",
+ "web-sys",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6100,71 +6165,6 @@ checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
 dependencies = [
  "base64ct",
  "der",
-]
-
-[[package]]
-name = "splitwise-api"
-version = "0.1.0"
-dependencies = [
- "axum 0.8.9",
- "bcrypt",
- "chrono",
- "dotenvy",
- "http",
- "jsonwebtoken",
- "mail-send",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry-semantic-conventions",
- "opentelemetry_sdk",
- "reqwest",
- "rust_decimal",
- "serde",
- "serde_json",
- "splitwise-shared",
- "sqlx",
- "thiserror 2.0.18",
- "tokio",
- "tower 0.5.3",
- "tower-http",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "splitwise-shared"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rust_decimal",
- "serde",
- "sqlx",
- "uuid",
-]
-
-[[package]]
-name = "splitwise-ui"
-version = "0.1.0"
-dependencies = [
- "base64",
- "dioxus",
- "dioxus-icons",
- "dioxus-primitives",
- "getrandom 0.2.17",
- "open",
- "reqwest",
- "rust_decimal",
- "serde",
- "serde_json",
- "sha2",
- "splitwise-shared",
- "tokio",
- "tracing",
- "urlencoding",
- "uuid",
- "web-sys",
 ]
 
 [[package]]

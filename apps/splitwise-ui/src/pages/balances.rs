@@ -1,4 +1,4 @@
-use crate::{components::page_header::PageHeader, models::Friend, state::AppState, theme};
+use crate::{api, components::page_header::PageHeader, models::Friend, state::AppState, theme};
 use dioxus::prelude::*;
 
 /// Balances page: shows the net position with every user you have a balance
@@ -131,7 +131,27 @@ fn BalanceCard(friend: Friend) -> Element {
                 if can_settle {
                     button {
                         class: "bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap",
-                        onclick: move |_| state.write().settle_up_friend(uid),
+                        onclick: move |_| {
+                            let settlement = state.write().settle_up_friend(uid);
+                            if let Some(settlement) = settlement {
+                                spawn(async move {
+                                    let Ok(payer_id) = settlement.payer_uuid.parse::<uuid::Uuid>() else {
+                                        return;
+                                    };
+                                    let Ok(payee_id) = settlement.payee_uuid.parse::<uuid::Uuid>() else {
+                                        return;
+                                    };
+                                    let _ = api::create_settlement(&api::CreateSettlementRequest {
+                                        payer_id,
+                                        payee_id,
+                                        amount: rust_decimal::Decimal::try_from(settlement.amount)
+                                            .unwrap_or_default(),
+                                        note: Some(settlement.note),
+                                    })
+                                    .await;
+                                });
+                            }
+                        },
                         "Settle up"
                     }
                 }

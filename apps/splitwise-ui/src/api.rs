@@ -10,8 +10,8 @@ pub use splitwise_shared::group::{
     AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
 };
 pub use splitwise_shared::settlement::CreateSettlementRequest;
-pub use splitwise_shared::user::{CreateUserRequest, User, UserBalances};
 pub use splitwise_shared::settlement::Settlement;
+pub use splitwise_shared::user::{CreateUserRequest, User, UserBalances};
 
 use std::sync::OnceLock;
 

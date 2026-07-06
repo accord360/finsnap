@@ -45,6 +45,8 @@ pub enum Route {
         Expenses {},
         #[route("/expenses/new")]
         NewExpenseRoot {},
+        #[route("/expenses/:id/edit")]
+        EditExpense { id: u32 },
         #[route("/groups/:id/expenses/new")]
         NewGroupExpense { id: u32 },
         #[route("/balances")]
@@ -148,12 +150,17 @@ fn AppLayout() -> Element {
 
 #[component]
 fn NewExpenseRoot() -> Element {
-    rsx! { NewExpense { preset_group_id: None } }
+    rsx! { NewExpense { preset_group_id: None, edit_expense_id: None } }
+}
+
+#[component]
+fn EditExpense(id: u32) -> Element {
+    rsx! { NewExpense { preset_group_id: None, edit_expense_id: Some(id) } }
 }
 
 #[component]
 fn NewGroupExpense(id: u32) -> Element {
-    rsx! { NewExpense { preset_group_id: Some(id) } }
+    rsx! { NewExpense { preset_group_id: Some(id), edit_expense_id: None } }
 }
 
 #[component]

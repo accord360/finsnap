@@ -1,6 +1,6 @@
 use crate::{
     api,
-    state::{expense_effect_for_user, payer_names, AppState, ModalState},
+    state::{expense_effect_for_user, payer_names, AppState, NON_GROUP_EXPENSES_GROUP_ID},
     Route,
 };
 use dioxus::prelude::*;
@@ -9,7 +9,6 @@ use dioxus_icons::lucide::{Pencil as PencilIcon, Trash2 as TrashIcon};
 #[component]
 pub fn GroupDetail(id: u32) -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut modal = use_context::<Signal<ModalState>>();
     let mut confirm_delete_expense = use_signal(|| Option::<u32>::None);
     let mut confirm_delete_group = use_signal(|| false);
     let mut show_add_member = use_signal(|| false);
@@ -17,10 +16,11 @@ pub fn GroupDetail(id: u32) -> Element {
     let mut member_error = use_signal(|| Option::<String>::None);
     let mut member_saving = use_signal(|| false);
 
-    let group = state.read().get_group(id).cloned();
+    let group = state.read().get_group(id);
     let Some(group) = group else {
         return rsx! { div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8 text-gray-500", "Group not found." } };
     };
+    let is_synthetic_group = id == NON_GROUP_EXPENSES_GROUP_ID;
     let expenses = state.read().group_expenses(id);
     let users = state.read().users.clone();
     let members: Vec<_> = users
@@ -88,10 +88,12 @@ pub fn GroupDetail(id: u32) -> Element {
                         "+ Add expense"
                     }
                     // Delete group button
-                    button {
-                        class: "w-full sm:w-auto text-sm font-medium text-gray-500 hover:text-red-500 px-3 py-2.5 rounded-lg hover:bg-red-50 transition-colors",
-                        onclick: move |_| confirm_delete_group.set(true),
-                        "Delete group"
+                    if !is_synthetic_group {
+                        button {
+                            class: "w-full sm:w-auto text-sm font-medium text-gray-500 hover:text-red-500 px-3 py-2.5 rounded-lg hover:bg-red-50 transition-colors",
+                            onclick: move |_| confirm_delete_group.set(true),
+                            "Delete group"
+                        }
                     }
                 }
             }
@@ -132,8 +134,9 @@ pub fn GroupDetail(id: u32) -> Element {
                 }
             }
 
-            section { class: "mb-6 bg-white rounded-xl border border-gray-100 shadow-sm",
-                div { class: "flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
+            if !is_synthetic_group {
+            section { class: "surface-card mb-6",
+                div { class: "surface-section flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
                     div {
                         h2 { class: "font-semibold text-gray-900", "Members ({members.len()})" }
                         p { class: "mt-0.5 text-xs text-gray-400", "Only these people can be selected for group expenses" }
@@ -154,7 +157,7 @@ pub fn GroupDetail(id: u32) -> Element {
                     }
                 }
 
-                div { class: "divide-y divide-gray-50",
+                div { class: "surface-list",
                     for member in members.iter() {
                         {
                             let member_id = member.id;
@@ -208,7 +211,7 @@ pub fn GroupDetail(id: u32) -> Element {
                 }
 
                 if *show_add_member.read() {
-                    div { class: "border-t border-gray-100 bg-gray-50 px-4 py-4 sm:px-5",
+                    div { class: "surface-section bg-gray-50 px-4 py-4 sm:px-5",
                         div { class: "flex flex-col gap-3 sm:flex-row sm:items-center",
                             select {
                                 class: "min-h-11 flex-1 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-400",
@@ -271,10 +274,11 @@ pub fn GroupDetail(id: u32) -> Element {
                     p { class: "border-t border-red-100 bg-red-50 px-5 py-3 text-sm text-red-600", "{msg}" }
                 }
             }
+            }
 
             // Expenses
-            div { class: "bg-white rounded-xl border border-gray-100 shadow-sm",
-                div { class: "px-5 py-4 border-b border-gray-100",
+            div { class: "surface-card",
+                div { class: "surface-section px-5 py-4",
                     h2 { class: "font-semibold text-gray-900", "Expenses ({expenses.len()})" }
                 }
                 if expenses.is_empty() {
@@ -284,7 +288,7 @@ pub fn GroupDetail(id: u32) -> Element {
                         p { class: "text-sm text-gray-400 mt-1", "Add the first expense for this group" }
                     }
                 } else {
-                    div { class: "divide-y divide-gray-50",
+                    div { class: "surface-list",
                         for expense in expenses.iter() {
                             {
                                 let eid = expense.id;
@@ -340,13 +344,10 @@ pub fn GroupDetail(id: u32) -> Element {
                                                 }
                                             } else {
                                                 div { class: "flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity",
-                                                    button {
+                                                    Link {
+                                                        to: Route::EditExpense { id: eid },
                                                         class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
                                                         title: "Edit",
-                                                        onclick: move |_| {
-                                                            modal.write().edit_expense_id = Some(eid);
-                                                            modal.write().show_add_expense = true;
-                                                        },
                                                         PencilIcon { size: 16 }
                                                     }
                                                     button {

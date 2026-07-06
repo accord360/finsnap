@@ -20,11 +20,7 @@ use crate::{
 /// Require the user to be a member of the group. Returns `NotFound` when the
 /// group doesn't exist (so we don't leak existence) and `Forbidden` when the
 /// user is not a member.
-pub async fn require_group_member(
-    db: &PgPool,
-    group_id: Uuid,
-    user_id: Uuid,
-) -> AppResult<()> {
+pub async fn require_group_member(db: &PgPool, group_id: Uuid, user_id: Uuid) -> AppResult<()> {
     let group = group_repo::find_by_id(db, group_id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {group_id} not found")))?;
@@ -38,11 +34,7 @@ pub async fn require_group_member(
 }
 
 /// Require the user to be the creator of the group.
-pub async fn require_group_creator(
-    db: &PgPool,
-    group_id: Uuid,
-    user_id: Uuid,
-) -> AppResult<()> {
+pub async fn require_group_creator(db: &PgPool, group_id: Uuid, user_id: Uuid) -> AppResult<()> {
     let group = group_repo::find_by_id(db, group_id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {group_id} not found")))?;

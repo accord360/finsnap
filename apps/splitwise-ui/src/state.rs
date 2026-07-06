@@ -1,6 +1,17 @@
 use crate::models::*;
 use crate::theme::avatar_color;
 
+pub const NON_GROUP_EXPENSES_GROUP_ID: u32 = 0;
+pub const NON_GROUP_EXPENSES_GROUP_NAME: &str = "Non Group Expenses";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettlementDraft {
+    pub payer_uuid: String,
+    pub payee_uuid: String,
+    pub amount: f64,
+    pub note: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ModalState {
     pub show_add_expense: bool,
@@ -101,9 +112,7 @@ impl AppState {
 
         // Fetch groups before expenses so we can map group UUIDs → local IDs.
         // The server scopes results to the authenticated caller via the JWT.
-        let api_groups = crate::api::fetch_groups()
-            .await
-            .unwrap_or_default();
+        let api_groups = crate::api::fetch_groups().await.unwrap_or_default();
         let group_uuid_to_id: std::collections::HashMap<String, u32> = api_groups
             .iter()
             .enumerate()
@@ -131,15 +140,15 @@ impl AppState {
             .collect();
 
         // The server scopes expenses to the authenticated caller via the JWT.
-        let api_expenses = crate::api::fetch_expenses()
-            .await
-            .unwrap_or_default();
+        let api_expenses = crate::api::fetch_expenses().await.unwrap_or_default();
         let mut next_id = (users.len() + groups.len() + 1) as u32;
 
         let mut expenses = Vec::with_capacity(api_expenses.len());
+        let mut expense_activity_times = std::collections::HashMap::<u32, String>::new();
         for e in api_expenses.iter() {
             let id = next_id;
             next_id += 1;
+            expense_activity_times.insert(id, e.created_at.to_string());
             use rust_decimal::prelude::ToPrimitive;
             let response = crate::api::fetch_expense(&e.id.to_string()).await.ok();
             let your_share = response
@@ -169,6 +178,24 @@ impl AppState {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
+            let splits = response
+                .as_ref()
+                .map(|response| {
+                    response
+                        .splits
+                        .iter()
+                        .filter_map(|split| {
+                            uuid_to_id.get(&split.user_id.to_string()).map(|user_id| {
+                                use rust_decimal::prelude::ToPrimitive;
+                                ExpenseSplit {
+                                    user_id: *user_id,
+                                    amount: split.amount.to_f64().unwrap_or(0.0),
+                                }
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
 
             expenses.push(Expense {
                 id,
@@ -176,6 +203,7 @@ impl AppState {
                 description: e.description.clone(),
                 amount: e.total_amount.to_f64().unwrap_or(0.0),
                 payments,
+                splits,
                 date: parse_date(&e.created_at.to_string()),
                 group_id: e
                     .group_id
@@ -190,12 +218,12 @@ impl AppState {
         // UI convention:       balance > 0 = they owe you; balance < 0 = you owe them.
         // The server returns balances for the authenticated caller via the JWT.
         let balances = if !current_user_uuid.is_empty() {
-            crate::api::fetch_balances()
-                .await
-                .unwrap_or_else(|_| splitwise_shared::user::UserBalances {
+            crate::api::fetch_balances().await.unwrap_or_else(|_| {
+                splitwise_shared::user::UserBalances {
                     user_id: uuid::Uuid::nil(),
                     balances: vec![],
-                })
+                }
+            })
         } else {
             splitwise_shared::user::UserBalances {
                 user_id: uuid::Uuid::nil(),
@@ -233,22 +261,66 @@ impl AppState {
             })
             .collect();
 
-        let activity: Vec<ActivityItem> = expenses
-            .iter()
-            .take(20)
-            .enumerate()
-            .map(|(i, e)| {
-                let user_effect = expense_effect_for_user(e, current_user.id);
-                let sub_desc = format!("{} paid", payer_names(e, &users));
+        let settlements = crate::api::list_settlements().await.unwrap_or_default();
+        let mut activity_entries: Vec<(String, ActivityItem)> = Vec::new();
+        for settlement in settlements.iter().take(20) {
+            use rust_decimal::prelude::ToPrimitive;
+            let payer_name = users
+                .iter()
+                .find(|user| user.uuid == settlement.payer_id.to_string())
+                .map(|user| user.name.clone())
+                .unwrap_or_else(|| "Someone".to_string());
+            let payee_name = users
+                .iter()
+                .find(|user| user.uuid == settlement.payee_id.to_string())
+                .map(|user| user.name.clone())
+                .unwrap_or_else(|| "someone".to_string());
+            let current_user_paid = settlement.payer_id.to_string() == current_user_uuid;
+            let description = if current_user_paid {
+                format!("You settled up with {payee_name}")
+            } else {
+                format!("{payer_name} settled up")
+            };
+            let id = next_id;
+            next_id += 1;
+            activity_entries.push((
+                settlement.created_at.to_string(),
                 ActivityItem {
-                    id: (i + 1) as u32,
+                    id,
+                    description,
+                    sub_description: format!("{payer_name} paid {payee_name}"),
+                    amount: settlement.amount.to_f64(),
+                    date: parse_date(&settlement.created_at.to_string()),
+                    activity_type: ActivityType::SettlementRecorded,
+                },
+            ));
+        }
+
+        for e in expenses.iter().take(20) {
+            let user_effect = expense_effect_for_user(e, current_user.id);
+            let sub_desc = format!("{} paid", payer_names(e, &users));
+            let id = next_id;
+            next_id += 1;
+            activity_entries.push((
+                expense_activity_times
+                    .get(&e.id)
+                    .cloned()
+                    .unwrap_or_else(|| e.date.clone()),
+                ActivityItem {
+                    id,
                     description: e.description.clone(),
                     sub_description: sub_desc,
                     amount: Some(user_effect),
                     date: e.date.clone(),
                     activity_type: ActivityType::ExpenseAdded,
-                }
-            })
+                },
+            ));
+        }
+        activity_entries.sort_by(|a, b| b.0.cmp(&a.0));
+        let activity: Vec<ActivityItem> = activity_entries
+            .into_iter()
+            .take(20)
+            .map(|(_, item)| item)
             .collect();
 
         let mut state = AppState {
@@ -327,13 +399,31 @@ impl AppState {
     pub fn net_balance(&self) -> f64 {
         self.friends.iter().map(|f| f.balance).sum()
     }
-    pub fn get_group(&self, id: u32) -> Option<&Group> {
-        self.groups.iter().find(|g| g.id == id)
+    pub fn groups_for_display(&self) -> Vec<Group> {
+        let mut groups = self.groups.clone();
+        if let Some(group) = self.non_group_expenses_group() {
+            groups.push(group);
+        }
+        groups
     }
+
+    pub fn get_group(&self, id: u32) -> Option<Group> {
+        if id == NON_GROUP_EXPENSES_GROUP_ID {
+            return self.non_group_expenses_group();
+        }
+        self.groups.iter().find(|g| g.id == id).cloned()
+    }
+
     pub fn group_expenses(&self, group_id: u32) -> Vec<Expense> {
         self.expenses
             .iter()
-            .filter(|e| e.group_id == Some(group_id))
+            .filter(|e| {
+                if group_id == NON_GROUP_EXPENSES_GROUP_ID {
+                    e.group_id.is_none()
+                } else {
+                    e.group_id == Some(group_id)
+                }
+            })
             .cloned()
             .collect()
     }
@@ -345,6 +435,7 @@ impl AppState {
         category: ExpenseCategory,
         group_id: Option<u32>,
         payments: Vec<ExpensePayment>,
+        splits: Vec<ExpenseSplit>,
         your_share: f64,
     ) -> u32 {
         let id = self.next_id;
@@ -368,6 +459,7 @@ impl AppState {
                 description: description.clone(),
                 amount,
                 payments,
+                splits,
                 date: today_label(),
                 group_id,
                 your_share,
@@ -376,6 +468,10 @@ impl AppState {
             },
         );
         self.recalculate_group_balances();
+        let expense = self.expenses.first().cloned();
+        if let Some(expense) = expense.as_ref() {
+            self.apply_expense_balance_delta(expense, 1.0);
+        }
         let act_id = self.next_id;
         self.next_id += 1;
         self.activity.insert(
@@ -399,15 +495,25 @@ impl AppState {
     }
 
     pub fn delete_expense(&mut self, id: u32) {
+        let deleted = self.expenses.iter().find(|e| e.id == id).cloned();
         self.expenses.retain(|e| e.id != id);
         self.recalculate_group_balances();
-        self.activity.retain(|a| {
-            // Remove activity for this expense if it references it
-            !(matches!(a.activity_type, ActivityType::ExpenseAdded) && {
-                // We don't store expense_id on activity, so just leave activity as-is
-                false
-            })
-        });
+        if let Some(expense) = deleted {
+            self.apply_expense_balance_delta(&expense, -1.0);
+            let act_id = self.next_id;
+            self.next_id += 1;
+            self.activity.insert(
+                0,
+                ActivityItem {
+                    id: act_id,
+                    description: format!("Deleted {}", expense.description),
+                    sub_description: "Expense removed".to_string(),
+                    amount: Some(-expense.amount),
+                    date: today_label(),
+                    activity_type: ActivityType::ExpenseDeleted,
+                },
+            );
+        }
     }
 
     pub fn update_expense_local(
@@ -417,25 +523,62 @@ impl AppState {
         amount: f64,
         category: ExpenseCategory,
         payments: Vec<ExpensePayment>,
+        splits: Vec<ExpenseSplit>,
         group_id: Option<u32>,
         your_share: f64,
     ) {
-        if let Some(e) = self.expenses.iter_mut().find(|e| e.id == id) {
-            e.description = description;
-            e.amount = amount;
-            e.category = category;
-            e.payments = payments;
-            e.group_id = group_id;
-            e.your_share = your_share;
-        }
+        let Some(index) = self.expenses.iter().position(|e| e.id == id) else {
+            return;
+        };
+
+        let old_expense = self.expenses[index].clone();
+        self.expenses[index].description = description;
+        self.expenses[index].amount = amount;
+        self.expenses[index].category = category;
+        self.expenses[index].payments = payments;
+        self.expenses[index].splits = splits;
+        self.expenses[index].group_id = group_id;
+        self.expenses[index].your_share = your_share;
+
+        let updated_expense = self.expenses[index].clone();
+        let updated_description = updated_expense.description.clone();
+        let updated_sub_description = payer_names(&updated_expense, &self.users);
+        let updated_amount = expense_effect_for_user(&updated_expense, self.current_user.id);
+
+        self.apply_expense_balance_delta(&old_expense, -1.0);
+        self.apply_expense_balance_delta(&updated_expense, 1.0);
+
+        let act_id = self.next_id;
+        self.next_id += 1;
+        self.activity.insert(
+            0,
+            ActivityItem {
+                id: act_id,
+                description: format!("Updated {}", updated_description),
+                sub_description: updated_sub_description,
+                amount: Some(updated_amount),
+                date: today_label(),
+                activity_type: ActivityType::ExpenseUpdated,
+            },
+        );
         self.recalculate_group_balances();
     }
 
-    pub fn settle_up_friend(&mut self, friend_id: u32) {
+    pub fn settle_up_friend(&mut self, friend_id: u32) -> Option<SettlementDraft> {
         if let Some(f) = self.friends.iter_mut().find(|f| f.user.id == friend_id) {
             let amt = f.balance.abs();
             let name = f.user.name.clone();
             let was_positive = f.balance > 0.0;
+            let payer_uuid = if was_positive {
+                f.user.uuid.clone()
+            } else {
+                self.current_user_uuid.clone()
+            };
+            let payee_uuid = if was_positive {
+                self.current_user_uuid.clone()
+            } else {
+                f.user.uuid.clone()
+            };
             f.balance = 0.0;
             let act_id = self.next_id;
             self.next_id += 1;
@@ -448,14 +591,21 @@ impl AppState {
                 0,
                 ActivityItem {
                     id: act_id,
-                    description: desc,
-                    sub_description: format!("${:.2} settled", amt),
+                    description: desc.clone(),
+                    sub_description: format!("{} settled", crate::money::format(amt)),
                     amount: Some(amt),
-                    date: "Jul 4".to_string(),
-                    activity_type: ActivityType::SettledUp,
+                    date: today_label(),
+                    activity_type: ActivityType::SettlementRecorded,
                 },
             );
+            return Some(SettlementDraft {
+                payer_uuid,
+                payee_uuid,
+                amount: amt,
+                note: desc,
+            });
         }
+        None
     }
 
     pub fn add_friend_user(&mut self, api_user: crate::api::User) -> Option<User> {
@@ -525,6 +675,66 @@ impl AppState {
             }
         }
     }
+
+    fn apply_expense_balance_delta(&mut self, expense: &Expense, direction: f64) {
+        for (user_id, delta) in expense_balance_deltas(expense, self.current_user.id) {
+            if delta.abs() < 0.005 {
+                continue;
+            }
+
+            if let Some(friend) = self
+                .friends
+                .iter_mut()
+                .find(|friend| friend.user.id == user_id)
+            {
+                friend.balance = round_cents(friend.balance + delta * direction);
+                friend.last_activity = today_label();
+                continue;
+            }
+
+            if let Some(user) = self.users.iter().find(|user| user.id == user_id).cloned() {
+                self.friends.push(Friend {
+                    id: user.id,
+                    user,
+                    balance: round_cents(delta * direction),
+                    last_activity: today_label(),
+                });
+            }
+        }
+    }
+
+    fn non_group_expenses_group(&self) -> Option<Group> {
+        let expenses: Vec<&Expense> = self
+            .expenses
+            .iter()
+            .filter(|expense| expense.group_id.is_none())
+            .collect();
+
+        if expenses.is_empty() {
+            return None;
+        }
+
+        let mut member_ids = vec![self.current_user.id];
+        for expense in expenses.iter() {
+            for payment in expense.payments.iter() {
+                if !member_ids.contains(&payment.user_id) {
+                    member_ids.push(payment.user_id);
+                }
+            }
+        }
+
+        Some(Group {
+            id: NON_GROUP_EXPENSES_GROUP_ID,
+            uuid: String::new(),
+            name: NON_GROUP_EXPENSES_GROUP_NAME.to_string(),
+            emoji: "🧾".to_string(),
+            member_ids,
+            your_balance: expenses
+                .iter()
+                .map(|expense| expense_effect_for_user(expense, self.current_user.id))
+                .sum(),
+        })
+    }
 }
 
 pub fn expense_effect_for_user(expense: &Expense, current_user_id: u32) -> f64 {
@@ -535,6 +745,61 @@ pub fn expense_effect_for_user(expense: &Expense, current_user_id: u32) -> f64 {
         .map(|payment| payment.amount)
         .sum::<f64>();
     paid - expense.your_share
+}
+
+fn expense_balance_deltas(expense: &Expense, current_user_id: u32) -> Vec<(u32, f64)> {
+    let mut positions = std::collections::HashMap::<u32, f64>::new();
+    for payment in expense.payments.iter() {
+        *positions.entry(payment.user_id).or_insert(0.0) += payment.amount;
+    }
+    for split in expense.splits.iter() {
+        *positions.entry(split.user_id).or_insert(0.0) -= split.amount;
+    }
+
+    let current_position = *positions.get(&current_user_id).unwrap_or(&0.0);
+    if current_position.abs() < 0.005 {
+        return Vec::new();
+    }
+
+    let total_credit: f64 = positions
+        .values()
+        .copied()
+        .filter(|amount| *amount > 0.0)
+        .sum();
+    if total_credit <= 0.0 {
+        return Vec::new();
+    }
+
+    if current_position > 0.0 {
+        positions
+            .into_iter()
+            .filter_map(|(user_id, position)| {
+                if user_id != current_user_id && position < 0.0 {
+                    Some((
+                        user_id,
+                        round_cents((-position) * current_position / total_credit),
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    } else {
+        let current_debt = -current_position;
+        positions
+            .into_iter()
+            .filter_map(|(user_id, position)| {
+                if user_id != current_user_id && position > 0.0 {
+                    Some((
+                        user_id,
+                        -round_cents(current_debt * position / total_credit),
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
 }
 
 pub fn payer_names(expense: &Expense, users: &[User]) -> String {
@@ -575,6 +840,10 @@ fn group_emoji(index: usize) -> &'static str {
 
 fn today_label() -> String {
     "Today".to_string()
+}
+
+fn round_cents(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 fn parse_date(created_at: &str) -> String {

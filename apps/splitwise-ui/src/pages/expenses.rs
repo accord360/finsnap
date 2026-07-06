@@ -1,7 +1,7 @@
 use crate::{
     components::page_header::PageHeader,
     models::Expense,
-    state::{expense_effect_for_user, payer_names, AppState, ModalState},
+    state::{expense_effect_for_user, payer_names, AppState},
     Route,
 };
 use dioxus::prelude::*;
@@ -17,7 +17,6 @@ enum Filter {
 #[component]
 pub fn Expenses() -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut modal = use_context::<Signal<ModalState>>();
     let mut filter = use_signal(|| Filter::All);
     let mut confirm_delete_id = use_signal(|| Option::<u32>::None);
 
@@ -143,13 +142,10 @@ pub fn Expenses() -> Element {
                                                 }
                                             } else {
                                                 div { class: "flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity",
-                                                    button {
+                                                    Link {
+                                                        to: Route::EditExpense { id: eid },
                                                         class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
                                                         title: "Edit",
-                                                        onclick: move |_| {
-                                                            modal.write().edit_expense_id = Some(eid);
-                                                            modal.write().show_add_expense = true;
-                                                        },
                                                         PencilIcon { size: 16 }
                                                     }
                                                     button {

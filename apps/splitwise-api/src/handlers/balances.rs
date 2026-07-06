@@ -12,10 +12,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::{
-    Json,
-    extract::State,
-};
+use axum::{Json, extract::State};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 

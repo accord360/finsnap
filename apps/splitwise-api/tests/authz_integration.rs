@@ -32,12 +32,28 @@ async fn group_creator_and_member_checks(pool: PgPool) {
         .unwrap();
 
     // Owner is the creator and a member.
-    assert!(group_repo::is_creator(&pool, group.id, owner.id).await.unwrap());
-    assert!(group_repo::is_member(&pool, group.id, owner.id).await.unwrap());
+    assert!(
+        group_repo::is_creator(&pool, group.id, owner.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        group_repo::is_member(&pool, group.id, owner.id)
+            .await
+            .unwrap()
+    );
 
     // Intruder is neither.
-    assert!(!group_repo::is_creator(&pool, group.id, intruder.id).await.unwrap());
-    assert!(!group_repo::is_member(&pool, group.id, intruder.id).await.unwrap());
+    assert!(
+        !group_repo::is_creator(&pool, group.id, intruder.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !group_repo::is_member(&pool, group.id, intruder.id)
+            .await
+            .unwrap()
+    );
 
     // authz: creator passes, intruder is forbidden.
     authz::require_group_creator(&pool, group.id, owner.id)
@@ -78,7 +94,11 @@ async fn group_creator_cannot_be_removed(pool: PgPool) {
     group_repo::remove_member(&pool, group.id, owner.id)
         .await
         .unwrap();
-    assert!(group_repo::is_creator(&pool, group.id, owner.id).await.unwrap());
+    assert!(
+        group_repo::is_creator(&pool, group.id, owner.id)
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test]
@@ -114,15 +134,21 @@ async fn expense_participant_checks(pool: PgPool) {
     .unwrap();
 
     // Payer and debtor are participants; outsider is not.
-    assert!(expense_repo::is_participant(&pool, expense.id, payer.id)
-        .await
-        .unwrap());
-    assert!(expense_repo::is_participant(&pool, expense.id, debtor.id)
-        .await
-        .unwrap());
-    assert!(!expense_repo::is_participant(&pool, expense.id, outsider.id)
-        .await
-        .unwrap());
+    assert!(
+        expense_repo::is_participant(&pool, expense.id, payer.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        expense_repo::is_participant(&pool, expense.id, debtor.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !expense_repo::is_participant(&pool, expense.id, outsider.id)
+            .await
+            .unwrap()
+    );
 
     authz::require_expense_participant(&pool, expense.id, payer.id)
         .await
@@ -175,19 +201,23 @@ async fn expense_participant_via_group_membership(pool: PgPool) {
 
     // A group member who didn't pay or owe a split is still a participant via
     // group membership, so they can view the expense.
-    assert!(expense_repo::is_participant(&pool, expense.id, member.id)
-        .await
-        .unwrap());
+    assert!(
+        expense_repo::is_participant(&pool, expense.id, member.id)
+            .await
+            .unwrap()
+    );
     // An outsider is not.
-    assert!(!expense_repo::is_participant(&pool, expense.id, outsider.id)
-        .await
-        .unwrap());
+    assert!(
+        !expense_repo::is_participant(&pool, expense.id, outsider.id)
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test]
 async fn settlements_scoped_to_user(pool: PgPool) {
-    use splitwise_api::repositories::settlement_repo;
     use rust_decimal::Decimal;
+    use splitwise_api::repositories::settlement_repo;
 
     let a = user_repo::create(&pool, "A".into(), "a@test".into())
         .await
@@ -210,7 +240,10 @@ async fn settlements_scoped_to_user(pool: PgPool) {
 
     assert_eq!(a_settlements.len(), 1);
     assert_eq!(b_settlements.len(), 1);
-    assert!(c_settlements.is_empty(), "C must not see other users' settlements");
+    assert!(
+        c_settlements.is_empty(),
+        "C must not see other users' settlements"
+    );
     // ensure the unused Uuid import warning is silenced
     let _ = Uuid::new_v4();
 }

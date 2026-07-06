@@ -1,7 +1,7 @@
 use crate::Route;
 use dioxus::prelude::*;
 use dioxus_icons::lucide::{
-    House as HomeIcon, Plus as PlusIcon, Receipt as ReceiptIcon, Scale as ScaleIcon,
+    Activity as ActivityIcon, House as HomeIcon, Plus as PlusIcon, Scale as ScaleIcon,
     User as UserIcon, Users as UsersIcon,
 };
 
@@ -18,7 +18,7 @@ pub fn BottomNav() -> Element {
             nav { class: "grid grid-cols-5 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]",
                 BottomTab { to: Route::Dashboard {}, label: "Home", HomeIcon { size: 20 } }
                 BottomTab { to: Route::Groups {}, label: "Groups", UsersIcon { size: 20 } }
-                BottomTab { to: Route::Expenses {}, label: "Expenses", ReceiptIcon { size: 20 } }
+                BottomTab { to: Route::Activity {}, label: "Activity", ActivityIcon { size: 20 } }
                 BottomTab { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
                 BottomTab { to: Route::Profile {}, label: "Profile", UserIcon { size: 20 } }
             }

@@ -177,6 +177,15 @@ pub fn ExpenseModal() -> Element {
                 )
             })
             .collect();
+        let local_splits: Vec<crate::models::ExpenseSplit> = splits
+            .read()
+            .iter()
+            .filter(|r| r.included)
+            .map(|r| crate::models::ExpenseSplit {
+                user_id: r.user_id,
+                amount: r.amount_str.trim().parse::<f64>().unwrap_or(0.0),
+            })
+            .collect();
 
         if is_edit {
             let eid = edit_id.unwrap();
@@ -189,6 +198,7 @@ pub fn ExpenseModal() -> Element {
                     user_id: paid_by_uid,
                     amount: amt,
                 }],
+                local_splits,
                 gid,
                 your_share,
             );
@@ -237,6 +247,7 @@ pub fn ExpenseModal() -> Element {
                     user_id: paid_by_uid,
                     amount: amt,
                 }],
+                local_splits,
                 your_share,
             );
 

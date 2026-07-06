@@ -1,9 +1,16 @@
 use crate::{
     components::page_header::PageHeader,
-    models::{amount_color, fmt_amount},
+    models::{amount_color, fmt_amount, ActivityType},
     state::AppState,
 };
 use dioxus::prelude::*;
+
+const SUPPORTED_ACTIVITY_TYPES: [ActivityType; 4] = [
+    ActivityType::SettlementRecorded,
+    ActivityType::ExpenseAdded,
+    ActivityType::ExpenseUpdated,
+    ActivityType::ExpenseDeleted,
+];
 
 #[component]
 pub fn Activity() -> Element {
@@ -20,30 +27,49 @@ pub fn Activity() -> Element {
             }
 
             div { class: "page-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8",
-                div { class: "bg-white rounded-xl border border-gray-100 shadow-sm divide-y divide-gray-50",
-                    if activity.is_empty() {
-                        div { class: "px-5 py-16 text-center",
-                            p { class: "text-4xl mb-3", "📋" }
-                            p { class: "text-gray-500 font-medium", "No activity yet" }
-                        }
-                    } else {
-                        for item in activity.iter() {
-                            div { class: "flex items-start justify-between gap-3 px-4 sm:px-5 py-4",
-                                key: "{item.id}",
-                                div { class: "flex items-center gap-3 sm:gap-4 min-w-0",
-                                    div { class: "w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-lg flex-shrink-0",
-                                        "{item.activity_type.icon()}"
-                                    }
-                                    div { class: "min-w-0",
-                                        p { class: "font-medium text-gray-900 text-sm truncate", "{item.description}" }
-                                        p { class: "text-xs text-gray-400 mt-0.5 truncate", "{item.sub_description}" }
+                div { class: "surface-card",
+                    div { class: "surface-section px-4 py-4 sm:px-5",
+                        h2 { class: "text-sm font-semibold text-gray-900", "Activity log" }
+                        p { class: "mt-0.5 text-xs text-gray-400", "Settlements and expense changes across your account" }
+                    }
+
+                    div { class: "surface-list",
+                        if activity.is_empty() {
+                            div { class: "px-4 py-10 text-center sm:px-5",
+                                p { class: "text-gray-500 font-medium", "No activity yet" }
+                                p { class: "mt-1 text-sm text-gray-400", "Supported activity types" }
+                                div { class: "mt-4 flex flex-wrap justify-center gap-2",
+                                    for activity_type in SUPPORTED_ACTIVITY_TYPES.iter() {
+                                        span { class: "{activity_type.badge_class()}",
+                                            span { "{activity_type.icon()}" }
+                                            "{activity_type.label()}"
+                                        }
                                     }
                                 }
-                                div { class: "text-right flex-shrink-0 ml-4",
-                                    if let Some(amt) = item.amount {
-                                        p { class: "{amount_color(amt)} text-sm", "{fmt_amount(amt)}" }
+                            }
+                        } else {
+                            for item in activity.iter() {
+                                div { key: "{item.id}", class: "px-4 py-4 sm:px-5",
+                                    div { class: "flex items-start justify-between gap-3",
+                                        span { class: "{item.activity_type.badge_class()}",
+                                            span { "{item.activity_type.icon()}" }
+                                            "{item.activity_type.label()}"
+                                        }
+                                        span { class: "shrink-0 text-xs font-medium text-gray-400", "{item.date}" }
                                     }
-                                    p { class: "text-xs text-gray-400 mt-0.5", "{item.date}" }
+                                    div { class: "mt-3 flex items-start justify-between gap-4",
+                                        div { class: "min-w-0",
+                                            p { class: "text-sm font-semibold text-gray-900", "{item.description}" }
+                                            p { class: "mt-1 text-sm text-gray-500", "{item.sub_description}" }
+                                        }
+                                        div { class: "shrink-0 text-right text-sm",
+                                            if let Some(amt) = item.amount {
+                                                span { class: "{amount_color(amt)}", "{fmt_amount(amt)}" }
+                                            } else {
+                                                span { class: "text-gray-400", "-" }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

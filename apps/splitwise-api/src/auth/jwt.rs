@@ -77,7 +77,10 @@ mod tests {
         let user_id = Uuid::new_v4();
         let token = encode_token(user_id, SECRET).expect("encode failed");
         let result = decode_token(&token, "different-secret");
-        assert!(result.is_err(), "should reject token signed with another secret");
+        assert!(
+            result.is_err(),
+            "should reject token signed with another secret"
+        );
     }
 
     #[test]

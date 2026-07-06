@@ -10,12 +10,7 @@ use axum::body::Body;
 use axum::http::header::AUTHORIZATION;
 use axum::http::{Request, StatusCode};
 use rust_decimal::Decimal;
-use splitwise_api::{
-    AppState,
-    auth::jwt,
-    repositories::user_repo,
-    router,
-};
+use splitwise_api::{AppState, auth::jwt, repositories::user_repo, router};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -39,7 +34,9 @@ async fn send(
     if body.is_some() {
         builder = builder.header("content-type", "application/json");
     }
-    let request = builder.body(Body::from(body.unwrap_or("").to_string())).unwrap();
+    let request = builder
+        .body(Body::from(body.unwrap_or("").to_string()))
+        .unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 1_000_000)

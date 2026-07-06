@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use sqlx::postgres::PgPoolOptions;
 use splitwise_api::AppState;
+use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
 async fn main() {

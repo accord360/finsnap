@@ -109,10 +109,11 @@ pub async fn is_member(pool: &PgPool, group_id: Uuid, user_id: Uuid) -> Result<b
 
 /// True if `user_id` created the group.
 pub async fn is_creator(pool: &PgPool, group_id: Uuid, user_id: Uuid) -> Result<bool, sqlx::Error> {
-    let row: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM groups WHERE id = $1 AND created_by = $2")
-        .bind(group_id)
-        .bind(user_id)
-        .fetch_optional(pool)
-        .await?;
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM groups WHERE id = $1 AND created_by = $2")
+            .bind(group_id)
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?;
     Ok(row.is_some())
 }

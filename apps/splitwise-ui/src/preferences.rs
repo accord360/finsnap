@@ -190,9 +190,15 @@ fn persist_prefs(prefs: &Preferences) {
 fn apply_theme(theme: Theme) {
     #[cfg(target_arch = "wasm32")]
     {
-        let Some(window) = web_sys::window() else { return };
-        let Some(document) = window.document() else { return };
-        let Some(html) = document.document_element() else { return };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let Some(document) = window.document() else {
+            return;
+        };
+        let Some(html) = document.document_element() else {
+            return;
+        };
         let dark = match theme {
             Theme::Light => false,
             Theme::Dark => true,

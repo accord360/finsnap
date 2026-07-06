@@ -2,7 +2,7 @@ use crate::{auth::AuthState, state::AppState, Route};
 use dioxus::prelude::*;
 use dioxus_icons::lucide::{
     Activity as ActivityIcon, House as HomeIcon, LogOut as LogOutIcon, Plus as PlusIcon,
-    Receipt as ReceiptIcon, Scale as ScaleIcon, Settings as SettingsIcon, Users as UsersIcon,
+    Scale as ScaleIcon, Settings as SettingsIcon, Users as UsersIcon,
 };
 #[component]
 pub fn Sidebar() -> Element {
@@ -36,9 +36,8 @@ pub fn Sidebar() -> Element {
             nav { class: "flex-1 px-3 space-y-0.5",
                 NavLink { to: Route::Dashboard {}, label: "Dashboard", HomeIcon { size: 20 } }
                 NavLink { to: Route::Groups {}, label: "Groups", UsersIcon { size: 20 } }
-                NavLink { to: Route::Expenses {}, label: "Expenses", ReceiptIcon { size: 20 } }
-                NavLink { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
                 NavLink { to: Route::Activity {}, label: "Activity", ActivityIcon { size: 20 } }
+                NavLink { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
                 NavLink { to: Route::Settings {}, label: "Settings", SettingsIcon { size: 20 } }
             }
 

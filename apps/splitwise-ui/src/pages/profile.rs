@@ -51,13 +51,13 @@ pub fn Profile() -> Element {
                         }
                     }
 
-                    div { class: "grid grid-cols-3 divide-x divide-gray-100 border-b border-gray-100",
+                    div { class: "metric-grid surface-section",
                         Metric { label: "Balances", value: friends_count.to_string() }
                         Metric { label: "Groups", value: groups_count.to_string() }
                         Metric { label: "Net", value: format_balance(net) }
                     }
 
-                    div { class: "divide-y divide-gray-100",
+                    div { class: "surface-list",
                         ActionLink { to: Route::Settings {}, icon: "⚙️", title: "Settings", subtitle: "Preferences and account controls" }
                         ActionLink { to: Route::Activity {}, icon: "📋", title: "Activity", subtitle: "Recent expense and settlement history" }
                         ActionLink { to: Route::Balances {}, icon: "⚖️", title: "Balances", subtitle: "What you're owed and what you owe" }

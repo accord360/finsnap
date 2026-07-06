@@ -213,11 +213,9 @@ mod native {
         manual_url: Signal<Option<String>>,
     ) -> Result<super::GoogleAuth, String> {
         if GOOGLE_NATIVE_CLIENT_ID.is_empty() {
-            return Err(
-                "Google sign-in isn't configured for this build — set \
+            return Err("Google sign-in isn't configured for this build — set \
                  GOOGLE_DESKTOP_CLIENT_ID in apps/splitwise-ui/.env and rebuild."
-                    .to_string(),
-            );
+                .to_string());
         }
         // Google "Desktop" clients accept any 127.0.0.1 port, so bind a random one.
         let (code, code_verifier, redirect_uri) = run_loopback(
@@ -246,11 +244,9 @@ mod native {
         manual_url: Signal<Option<String>>,
     ) -> Result<super::FacebookAuth, String> {
         if super::FACEBOOK_APP_ID.is_empty() {
-            return Err(
-                "Facebook login isn't configured for this build — set \
+            return Err("Facebook login isn't configured for this build — set \
                  FACEBOOK_APP_ID in apps/splitwise-ui/.env and rebuild."
-                    .to_string(),
-            );
+                .to_string());
         }
         // Fixed port + `localhost` host to match the URI registered with Meta.
         let (code, _verifier, redirect_uri) = run_loopback(

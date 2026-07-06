@@ -1,7 +1,7 @@
 use crate::{
     api,
-    models::{ExpenseCategory, User},
-    state::AppState,
+    models::{Expense, ExpenseCategory, ExpensePayment, ExpenseSplit, User},
+    state::{AppState, NON_GROUP_EXPENSES_GROUP_ID},
     theme, Route,
 };
 use dioxus::prelude::*;
@@ -29,28 +29,85 @@ struct MoneyRow {
 }
 
 #[component]
-pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
+pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) -> Element {
     let state = use_context::<Signal<AppState>>();
+    let edit_expense =
+        edit_expense_id.and_then(|id| state.read().expenses.iter().find(|e| e.id == id).cloned());
+    if edit_expense_id.is_some() && edit_expense.is_none() {
+        return rsx! {
+            div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8 text-gray-500",
+                "Expense not found."
+            }
+        };
+    }
 
-    let mut description = use_signal(String::new);
-    let mut amount = use_signal(String::new);
-    let mut category_idx = use_signal(|| 0usize);
-    let mut group_id = use_signal(move || preset_group_id);
-    let mut payer_mode = use_signal(|| PayerMode::Single);
-    let mut split_mode = use_signal(|| SplitMode::Equal);
-    let initial_group_id = preset_group_id;
-    let mut selected_payer_id = use_signal(|| state.read().current_user.id);
+    let preset_group_id = preset_group_id.filter(|id| *id != NON_GROUP_EXPENSES_GROUP_ID);
+    let initial_group_id = edit_expense
+        .as_ref()
+        .and_then(|expense| expense.group_id)
+        .or(preset_group_id);
+    let is_edit = edit_expense.is_some();
+    let initial_description = edit_expense
+        .as_ref()
+        .map(|expense| expense.description.clone())
+        .unwrap_or_default();
+    let initial_amount = edit_expense
+        .as_ref()
+        .map(|expense| format!("{:.2}", expense.amount))
+        .unwrap_or_default();
+    let initial_category_idx = edit_expense
+        .as_ref()
+        .map(|expense| category_index(&expense.category))
+        .unwrap_or(0);
+    let initial_payer_id = edit_expense
+        .as_ref()
+        .and_then(|expense| expense.payments.first().map(|payment| payment.user_id))
+        .unwrap_or_else(|| state.read().current_user.id);
+    let initial_payer_mode = if edit_expense
+        .as_ref()
+        .map(|expense| expense.payments.len() > 1)
+        .unwrap_or(false)
+    {
+        PayerMode::Amount
+    } else {
+        PayerMode::Single
+    };
+    let initial_split_mode = if is_edit {
+        SplitMode::Amount
+    } else {
+        SplitMode::Equal
+    };
+
+    let mut description = use_signal(move || initial_description.clone());
+    let mut amount = use_signal(move || initial_amount.clone());
+    let mut category_idx = use_signal(move || initial_category_idx);
+    let mut group_id = use_signal(move || initial_group_id);
+    let mut payer_mode = use_signal(move || initial_payer_mode);
+    let mut split_mode = use_signal(move || initial_split_mode);
+    let mut selected_payer_id = use_signal(move || initial_payer_id);
+    let edit_for_payers = edit_expense.clone();
     let mut payers = use_signal(move || {
-        rows_from_users(
-            &expense_users(&state.read().users, &state.read().groups, initial_group_id),
-            true,
-        )
+        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
+        if let Some(expense) = edit_for_payers
+            .as_ref()
+            .filter(|expense| !expense.payments.is_empty())
+        {
+            rows_from_users_with_amounts(&users, &expense.payments)
+        } else {
+            rows_from_users(&users, true)
+        }
     });
+    let edit_for_splits = edit_expense.clone();
     let mut splits = use_signal(move || {
-        rows_from_users(
-            &expense_users(&state.read().users, &state.read().groups, initial_group_id),
-            true,
-        )
+        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
+        if let Some(expense) = edit_for_splits
+            .as_ref()
+            .filter(|expense| !expense.splits.is_empty())
+        {
+            rows_from_users_with_amounts(&users, &expense.splits)
+        } else {
+            rows_from_users(&users, true)
+        }
     });
     let mut error = use_signal(|| Option::<String>::None);
     let saving = use_signal(|| false);
@@ -90,43 +147,76 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
             }
         };
 
-        let Some(group_uuid) = group_id()
+        let local_group_id = group_id();
+        let Some(group_uuid) = local_group_id
             .and_then(|id| state.read().groups.iter().find(|g| g.id == id).cloned())
             .map(|g| g.uuid)
         else {
             let group_uuid = None::<String>;
-            return submit_expenses(
+            if let Some(expense) = edit_expense.clone() {
+                return submit_update_expense(
+                    state,
+                    saving,
+                    error,
+                    expense,
+                    desc,
+                    total,
+                    ExpenseCategory::from_index(category_idx()),
+                    local_group_id,
+                    group_uuid,
+                    payer_parts,
+                    split_parts,
+                );
+            } else {
+                return submit_expenses(
+                    state,
+                    saving,
+                    error,
+                    desc,
+                    total,
+                    ExpenseCategory::from_index(category_idx()),
+                    group_uuid,
+                    payer_parts,
+                    split_parts,
+                );
+            }
+        };
+
+        if let Some(expense) = edit_expense.clone() {
+            submit_update_expense(
+                state,
+                saving,
+                error,
+                expense,
+                desc,
+                total,
+                ExpenseCategory::from_index(category_idx()),
+                local_group_id,
+                Some(group_uuid),
+                payer_parts,
+                split_parts,
+            );
+        } else {
+            submit_expenses(
                 state,
                 saving,
                 error,
                 desc,
                 total,
                 ExpenseCategory::from_index(category_idx()),
-                group_uuid,
+                Some(group_uuid),
                 payer_parts,
                 split_parts,
             );
-        };
-
-        submit_expenses(
-            state,
-            saving,
-            error,
-            desc,
-            total,
-            ExpenseCategory::from_index(category_idx()),
-            Some(group_uuid),
-            payer_parts,
-            split_parts,
-        );
+        }
     };
 
     rsx! {
         div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8",
             div { class: "mb-6 flex items-center gap-3",
-                Link { to: Route::Expenses {}, class: "rounded-lg px-3 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100", "Back" }
+                Link { to: Route::Activity {}, class: "rounded-lg px-3 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100", "Back" }
                 div {
-                    h1 { class: "text-2xl font-bold text-gray-900", "Add expense" }
+                    h1 { class: "text-2xl font-bold text-gray-900", if is_edit { "Edit expense" } else { "Add expense" } }
                     p { class: "text-sm text-gray-400", "Choose who paid and who the expense was for" }
                 }
             }
@@ -277,7 +367,13 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
                         class: "{theme::BTN_PRIMARY} mt-5 w-full min-h-11 py-2.5 text-sm",
                         disabled: saving(),
                         onclick: submit,
-                        if saving() { "Saving..." } else { "Save expense" }
+                        if saving() {
+                            "Saving..."
+                        } else if is_edit {
+                            "Save changes"
+                        } else {
+                            "Save expense"
+                        }
                     }
                 }
             }
@@ -392,6 +488,55 @@ fn rows_from_users(users: &[User], included: bool) -> Vec<MoneyRow> {
         .collect()
 }
 
+trait MoneyPart {
+    fn user_id(&self) -> u32;
+    fn amount(&self) -> f64;
+}
+
+impl MoneyPart for ExpensePayment {
+    fn user_id(&self) -> u32 {
+        self.user_id
+    }
+
+    fn amount(&self) -> f64 {
+        self.amount
+    }
+}
+
+impl MoneyPart for ExpenseSplit {
+    fn user_id(&self) -> u32 {
+        self.user_id
+    }
+
+    fn amount(&self) -> f64 {
+        self.amount
+    }
+}
+
+fn rows_from_users_with_amounts<T: MoneyPart>(users: &[User], parts: &[T]) -> Vec<MoneyRow> {
+    users
+        .iter()
+        .cloned()
+        .map(|user| {
+            let amount = parts
+                .iter()
+                .find(|part| part.user_id() == user.id)
+                .map(|part| part.amount())
+                .unwrap_or(0.0);
+            MoneyRow {
+                user,
+                included: amount > 0.0,
+                amount: if amount > 0.0 {
+                    format!("{amount:.2}")
+                } else {
+                    String::new()
+                },
+                percent: String::new(),
+            }
+        })
+        .collect()
+}
+
 fn expense_users(
     users: &[User],
     groups: &[crate::models::Group],
@@ -410,6 +555,17 @@ fn expense_users(
         .filter(|user| group.member_ids.contains(&user.id))
         .cloned()
         .collect()
+}
+
+fn category_index(category: &ExpenseCategory) -> usize {
+    match category {
+        ExpenseCategory::Food => 0,
+        ExpenseCategory::Transport => 1,
+        ExpenseCategory::Utilities => 2,
+        ExpenseCategory::Entertainment => 3,
+        ExpenseCategory::Travel => 4,
+        ExpenseCategory::Other => 5,
+    }
 }
 
 fn payer_mode_to_split(mode: PayerMode) -> SplitMode {
@@ -590,6 +746,13 @@ fn submit_expenses(
                 amount: *amount,
             })
             .collect();
+        let local_splits: Vec<crate::models::ExpenseSplit> = split_parts
+            .iter()
+            .map(|(user, amount)| crate::models::ExpenseSplit {
+                user_id: user.id,
+                amount: *amount,
+            })
+            .collect();
 
         match api::create_expense(&request).await {
             Ok(response) => {
@@ -605,6 +768,7 @@ fn submit_expenses(
                     category,
                     local_group_id,
                     local_payments,
+                    local_splits,
                     your_share,
                 );
                 state
@@ -617,6 +781,100 @@ fn submit_expenses(
                 saving.set(false);
             }
         }
+    });
+}
+
+fn submit_update_expense(
+    mut state: Signal<AppState>,
+    mut saving: Signal<bool>,
+    mut error: Signal<Option<String>>,
+    expense: Expense,
+    description: String,
+    total: f64,
+    category: ExpenseCategory,
+    local_group_id: Option<u32>,
+    group_uuid: Option<String>,
+    payer_parts: Vec<(User, f64)>,
+    split_parts: Vec<(User, f64)>,
+) {
+    saving.set(true);
+    error.set(None);
+
+    let local_payments: Vec<crate::models::ExpensePayment> = payer_parts
+        .iter()
+        .map(|(user, amount)| crate::models::ExpensePayment {
+            user_id: user.id,
+            amount: *amount,
+        })
+        .collect();
+    let local_splits: Vec<crate::models::ExpenseSplit> = split_parts
+        .iter()
+        .map(|(user, amount)| crate::models::ExpenseSplit {
+            user_id: user.id,
+            amount: *amount,
+        })
+        .collect();
+    let your_share = split_parts
+        .iter()
+        .find(|(user, _)| user.id == state.read().current_user.id)
+        .map(|(_, share)| *share)
+        .unwrap_or(0.0);
+
+    state.write().update_expense_local(
+        expense.id,
+        description.clone(),
+        total,
+        category,
+        local_payments,
+        local_splits,
+        local_group_id,
+        your_share,
+    );
+
+    spawn(async move {
+        let group_id = group_uuid.as_deref().and_then(|id| id.parse().ok());
+        let api_payments: Vec<api::PaymentInput> = payer_parts
+            .iter()
+            .filter_map(|(user, amount)| {
+                user.uuid
+                    .parse::<uuid::Uuid>()
+                    .ok()
+                    .map(|user_id| api::PaymentInput {
+                        user_id,
+                        amount: rust_decimal::Decimal::try_from(*amount).unwrap_or_default(),
+                    })
+            })
+            .collect();
+        let api_splits: Vec<api::SplitInput> = split_parts
+            .iter()
+            .filter_map(|(user, amount)| {
+                user.uuid
+                    .parse::<uuid::Uuid>()
+                    .ok()
+                    .map(|user_id| api::SplitInput {
+                        user_id,
+                        amount: rust_decimal::Decimal::try_from(*amount).unwrap_or_default(),
+                    })
+            })
+            .collect();
+
+        if !expense.uuid.is_empty() {
+            if let Err(msg) = api::update_expense(
+                &expense.uuid,
+                &api::UpdateExpenseRequest {
+                    description,
+                    total_amount: rust_decimal::Decimal::try_from(total).unwrap_or_default(),
+                    group_id,
+                    payments: api_payments,
+                    splits: api_splits,
+                },
+            )
+            .await
+            {
+                error.set(Some(msg));
+            }
+        }
+        saving.set(false);
     });
 }
 

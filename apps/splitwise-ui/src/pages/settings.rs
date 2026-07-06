@@ -3,8 +3,7 @@ use crate::{
     components::page_header::PageHeader,
     preferences::{Currency, NotificationState, PreferencesState, Theme},
     state::AppState,
-    theme,
-    Route,
+    theme, Route,
 };
 use dioxus::prelude::*;
 use dioxus_icons::lucide::{
@@ -51,11 +50,11 @@ pub fn Settings() -> Element {
             div { class: "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6",
                 div { class: "space-y-4",
                     // Account
-                    section { class: "{theme::CARD} overflow-hidden",
-                        div { class: "border-b border-gray-100 px-4 py-4 sm:px-5",
+                    section { class: "surface-card",
+                        div { class: "surface-section px-4 py-4 sm:px-5",
                             h2 { class: "font-semibold text-gray-900", "Account" }
                         }
-                        div { class: "divide-y divide-gray-100",
+                        div { class: "surface-list",
                             SettingRow { title: "Name", value: current_user.name.clone(),
                                 icon: rsx! { UserIcon { size: 18 } }
                             }
@@ -66,11 +65,11 @@ pub fn Settings() -> Element {
                     }
 
                     // Preferences — editable
-                    section { class: "{theme::CARD} overflow-hidden",
-                        div { class: "border-b border-gray-100 px-4 py-4 sm:px-5",
+                    section { class: "surface-card",
+                        div { class: "surface-section px-4 py-4 sm:px-5",
                             h2 { class: "font-semibold text-gray-900", "Preferences" }
                         }
-                        div { class: "divide-y divide-gray-100",
+                        div { class: "surface-list",
                             // Currency
                             div { class: "flex items-center gap-3 px-4 py-4 sm:px-5",
                                 div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600", DollarSignIcon { size: 18 } }
@@ -176,15 +175,11 @@ pub fn Settings() -> Element {
 }
 
 fn parse_currency(value: &str) -> Option<Currency> {
-    Currency::all()
-        .into_iter()
-        .find(|c| c.code() == value)
+    Currency::all().into_iter().find(|c| c.code() == value)
 }
 
 fn parse_theme(value: &str) -> Option<Theme> {
-    Theme::all()
-        .into_iter()
-        .find(|t| t.label() == value)
+    Theme::all().into_iter().find(|t| t.label() == value)
 }
 
 #[component]

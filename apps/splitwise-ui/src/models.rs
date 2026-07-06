@@ -77,6 +77,7 @@ pub struct Expense {
     pub description: String,
     pub amount: f64,
     pub payments: Vec<ExpensePayment>,
+    pub splits: Vec<ExpenseSplit>,
     pub date: String,
     pub group_id: Option<u32>,
     pub your_share: f64,
@@ -86,6 +87,12 @@ pub struct Expense {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExpensePayment {
+    pub user_id: u32,
+    pub amount: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExpenseSplit {
     pub user_id: u32,
     pub amount: f64,
 }
@@ -102,8 +109,9 @@ pub struct Friend {
 #[allow(dead_code)]
 pub enum ActivityType {
     ExpenseAdded,
-    PaymentMade,
-    SettledUp,
+    ExpenseUpdated,
+    ExpenseDeleted,
+    SettlementRecorded,
     GroupCreated,
 }
 
@@ -111,9 +119,30 @@ impl ActivityType {
     pub fn icon(&self) -> &'static str {
         match self {
             Self::ExpenseAdded => "💸",
-            Self::PaymentMade => "💰",
-            Self::SettledUp => "✅",
+            Self::ExpenseUpdated => "✏️",
+            Self::ExpenseDeleted => "🗑️",
+            Self::SettlementRecorded => "✅",
             Self::GroupCreated => "👥",
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::ExpenseAdded => "Add expense",
+            Self::ExpenseUpdated => "Update expense",
+            Self::ExpenseDeleted => "Delete expense",
+            Self::SettlementRecorded => "Settlement",
+            Self::GroupCreated => "Group",
+        }
+    }
+
+    pub fn badge_class(&self) -> &'static str {
+        match self {
+            Self::ExpenseAdded => "activity-badge activity-badge-add",
+            Self::ExpenseUpdated => "activity-badge activity-badge-update",
+            Self::ExpenseDeleted => "activity-badge activity-badge-delete",
+            Self::SettlementRecorded => "activity-badge activity-badge-settlement",
+            Self::GroupCreated => "activity-badge activity-badge-group",
         }
     }
 }

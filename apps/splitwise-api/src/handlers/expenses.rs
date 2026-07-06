@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use axum::{
     Json,
@@ -14,7 +14,7 @@ use crate::{
     dto::user::ListResponse,
     error::{AppError, AppResult},
     models::expense::Expense,
-    repositories::expense_repo,
+    repositories::{expense_repo, group_repo},
 };
 
 pub async fn create_expense(
@@ -43,6 +43,8 @@ pub async fn create_expense(
             "at least one payment and one split are required".to_string(),
         ));
     }
+
+    validate_group_membership(&state.db, req.group_id, &req.payments, &req.splits).await?;
 
     let (expense, payments, splits) = expense_repo::create(
         &state.db,
@@ -115,6 +117,8 @@ pub async fn update_expense(
         ));
     }
 
+    validate_group_membership(&state.db, req.group_id, &req.payments, &req.splits).await?;
+
     let (expense, payments, splits) = expense_repo::update(
         &state.db,
         id,
@@ -144,4 +148,38 @@ pub async fn delete_expense(
     } else {
         Err(AppError::NotFound(format!("expense {id} not found")))
     }
+}
+
+async fn validate_group_membership(
+    db: &sqlx::PgPool,
+    group_id: Option<Uuid>,
+    payments: &[crate::dto::expense::PaymentInput],
+    splits: &[crate::dto::expense::SplitInput],
+) -> AppResult<()> {
+    let Some(group_id) = group_id else {
+        return Ok(());
+    };
+
+    group_repo::find_by_id(db, group_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("group {group_id} not found")))?;
+
+    let member_ids: HashSet<Uuid> = group_repo::find_member_ids(db, group_id)
+        .await?
+        .into_iter()
+        .collect();
+
+    let invalid_user = payments
+        .iter()
+        .map(|payment| payment.user_id)
+        .chain(splits.iter().map(|split| split.user_id))
+        .find(|user_id| !member_ids.contains(user_id));
+
+    if let Some(user_id) = invalid_user {
+        return Err(AppError::BadRequest(format!(
+            "user {user_id} is not a member of group {group_id}"
+        )));
+    }
+
+    Ok(())
 }

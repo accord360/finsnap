@@ -1,1 +1,1 @@
-pub use splitwise_shared::group::Group;
+pub use splitwise_shared::group::{Group, GroupMember};

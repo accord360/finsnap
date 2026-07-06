@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::models::group::Group;
+use crate::models::group::{Group, GroupMember};
 
 pub async fn create(pool: &PgPool, name: String, created_by: Uuid) -> Result<Group, sqlx::Error> {
     sqlx::query_as::<_, Group>("INSERT INTO groups (name, created_by) VALUES ($1, $2) RETURNING *")
@@ -32,6 +32,15 @@ pub async fn find_member_ids(pool: &PgPool, group_id: Uuid) -> Result<Vec<Uuid>,
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+pub async fn find_members(pool: &PgPool, group_id: Uuid) -> Result<Vec<GroupMember>, sqlx::Error> {
+    sqlx::query_as::<_, GroupMember>(
+        "SELECT group_id, user_id, joined_at FROM group_members WHERE group_id = $1 ORDER BY joined_at",
+    )
+    .bind(group_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn add_member(pool: &PgPool, group_id: Uuid, user_id: Uuid) -> Result<(), sqlx::Error> {

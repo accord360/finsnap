@@ -28,11 +28,16 @@ pub async fn create_group(
     group_repo::add_member(&state.db, group.id, req.created_by)
         .await
         .inspect_err(|e| tracing::error!("db error adding member: {e}"))?;
-    let member_ids = group_repo::find_member_ids(&state.db, group.id).await?;
+    let members = group_repo::find_members(&state.db, group.id).await?;
+    let member_ids = members.iter().map(|member| member.user_id).collect();
     tracing::info!(group_id = %group.id, "group created successfully");
     Ok((
         StatusCode::CREATED,
-        Json(GroupResponse { group, member_ids }),
+        Json(GroupResponse {
+            group,
+            members,
+            member_ids,
+        }),
     ))
 }
 
@@ -42,8 +47,13 @@ pub async fn list_groups(
     let groups = group_repo::find_all(&state.db).await?;
     let mut responses = Vec::with_capacity(groups.len());
     for group in groups {
-        let member_ids = group_repo::find_member_ids(&state.db, group.id).await?;
-        responses.push(GroupResponse { group, member_ids });
+        let members = group_repo::find_members(&state.db, group.id).await?;
+        let member_ids = members.iter().map(|member| member.user_id).collect();
+        responses.push(GroupResponse {
+            group,
+            members,
+            member_ids,
+        });
     }
     Ok(Json(ListResponse::new(responses)))
 }
@@ -55,8 +65,13 @@ pub async fn get_group(
     let group = group_repo::find_by_id(&state.db, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {id} not found")))?;
-    let member_ids = group_repo::find_member_ids(&state.db, group.id).await?;
-    Ok(Json(GroupResponse { group, member_ids }))
+    let members = group_repo::find_members(&state.db, group.id).await?;
+    let member_ids = members.iter().map(|member| member.user_id).collect();
+    Ok(Json(GroupResponse {
+        group,
+        members,
+        member_ids,
+    }))
 }
 
 pub async fn add_member(
@@ -68,8 +83,13 @@ pub async fn add_member(
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {group_id} not found")))?;
     group_repo::add_member(&state.db, group_id, req.user_id).await?;
-    let member_ids = group_repo::find_member_ids(&state.db, group_id).await?;
-    Ok(Json(GroupResponse { group, member_ids }))
+    let members = group_repo::find_members(&state.db, group_id).await?;
+    let member_ids = members.iter().map(|member| member.user_id).collect();
+    Ok(Json(GroupResponse {
+        group,
+        members,
+        member_ids,
+    }))
 }
 
 pub async fn remove_member(
@@ -88,8 +108,13 @@ pub async fn update_group(
     let group = group_repo::update_name(&state.db, id, req.name)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {id} not found")))?;
-    let member_ids = group_repo::find_member_ids(&state.db, group.id).await?;
-    Ok(Json(GroupResponse { group, member_ids }))
+    let members = group_repo::find_members(&state.db, group.id).await?;
+    let member_ids = members.iter().map(|member| member.user_id).collect();
+    Ok(Json(GroupResponse {
+        group,
+        members,
+        member_ids,
+    }))
 }
 
 pub async fn delete_group(

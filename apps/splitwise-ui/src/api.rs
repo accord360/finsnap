@@ -6,7 +6,9 @@ pub use splitwise_shared::common::ListResponse;
 pub use splitwise_shared::expense::{
     CreateExpenseRequest, Expense, ExpenseResponse, PaymentInput, SplitInput, UpdateExpenseRequest,
 };
-pub use splitwise_shared::group::{CreateGroupRequest, GroupResponse, UpdateGroupRequest};
+pub use splitwise_shared::group::{
+    AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
+};
 pub use splitwise_shared::user::{CreateUserRequest, User, UserBalances};
 
 use std::sync::OnceLock;
@@ -290,6 +292,33 @@ pub async fn update_group(id: &str, body: &UpdateGroupRequest) -> Result<GroupRe
         .map_err(|e| e.to_string())?;
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(format!("HTTP {}", resp.status()))
+    }
+}
+
+pub async fn add_group_member(id: &str, body: &AddMemberRequest) -> Result<GroupResponse, String> {
+    let resp = client()
+        .post(format!("{API_BASE}/groups/{id}/members"))
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(format!("HTTP {}", resp.status()))
+    }
+}
+
+pub async fn remove_group_member(id: &str, user_id: &str) -> Result<(), String> {
+    let resp = client()
+        .delete(format!("{API_BASE}/groups/{id}/members/{user_id}"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
     } else {
         Err(format!("HTTP {}", resp.status()))
     }

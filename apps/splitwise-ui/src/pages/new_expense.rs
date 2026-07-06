@@ -38,9 +38,20 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
     let mut group_id = use_signal(move || preset_group_id);
     let mut payer_mode = use_signal(|| PayerMode::Single);
     let mut split_mode = use_signal(|| SplitMode::Equal);
+    let initial_group_id = preset_group_id;
     let mut selected_payer_id = use_signal(|| state.read().current_user.id);
-    let payers = use_signal(|| rows_from_users(&state.read().users, true));
-    let splits = use_signal(|| rows_from_users(&state.read().users, true));
+    let mut payers = use_signal(move || {
+        rows_from_users(
+            &expense_users(&state.read().users, &state.read().groups, initial_group_id),
+            true,
+        )
+    });
+    let mut splits = use_signal(move || {
+        rows_from_users(
+            &expense_users(&state.read().users, &state.read().groups, initial_group_id),
+            true,
+        )
+    });
     let mut error = use_signal(|| Option::<String>::None);
     let saving = use_signal(|| false);
 
@@ -156,7 +167,18 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
                                         disabled: saving(),
                                         onchange: move |e| {
                                             let v = e.value();
-                                            group_id.set(if v.is_empty() { None } else { v.parse::<u32>().ok() });
+                                            let next_group_id = if v.is_empty() { None } else { v.parse::<u32>().ok() };
+                                            let users = expense_users(&state.read().users, &state.read().groups, next_group_id);
+                                            let next_selected = users
+                                                .iter()
+                                                .find(|user| user.id == selected_payer_id())
+                                                .map(|user| user.id)
+                                                .or_else(|| users.first().map(|user| user.id))
+                                                .unwrap_or(state.read().current_user.id);
+                                            group_id.set(next_group_id);
+                                            selected_payer_id.set(next_selected);
+                                            payers.set(rows_from_users(&users, true));
+                                            splits.set(rows_from_users(&users, true));
                                         },
                                         option { value: "", selected: group_id().is_none(), "No group" }
                                         for group in groups.iter() {
@@ -233,7 +255,11 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
 
                         MoneyRows { rows: splits, mode: split_mode(), saving: saving() }
 
-                        p { class: "mt-3 text-xs text-gray-400", "Only existing friends can be selected for an expense." }
+                        if group_id().is_some() {
+                            p { class: "mt-3 text-xs text-gray-400", "Only members of this group can be selected for this expense." }
+                        } else {
+                            p { class: "mt-3 text-xs text-gray-400", "Only existing friends can be selected for an expense." }
+                        }
                     }
                 }
 
@@ -363,6 +389,26 @@ fn rows_from_users(users: &[User], included: bool) -> Vec<MoneyRow> {
             amount: String::new(),
             percent: String::new(),
         })
+        .collect()
+}
+
+fn expense_users(
+    users: &[User],
+    groups: &[crate::models::Group],
+    group_id: Option<u32>,
+) -> Vec<User> {
+    let Some(group_id) = group_id else {
+        return users.to_vec();
+    };
+
+    let Some(group) = groups.iter().find(|group| group.id == group_id) else {
+        return users.to_vec();
+    };
+
+    users
+        .iter()
+        .filter(|user| group.member_ids.contains(&user.id))
+        .cloned()
         .collect()
 }
 

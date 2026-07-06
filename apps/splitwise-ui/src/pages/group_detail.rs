@@ -1,4 +1,5 @@
 use crate::{
+    api,
     state::{expense_effect_for_user, payer_names, AppState, ModalState},
     Route,
 };
@@ -10,6 +11,10 @@ pub fn GroupDetail(id: u32) -> Element {
     let mut modal = use_context::<Signal<ModalState>>();
     let mut confirm_delete_expense = use_signal(|| Option::<u32>::None);
     let mut confirm_delete_group = use_signal(|| false);
+    let mut show_add_member = use_signal(|| false);
+    let mut selected_member_id = use_signal(|| Option::<u32>::None);
+    let mut member_error = use_signal(|| Option::<String>::None);
+    let mut member_saving = use_signal(|| false);
 
     let group = state.read().get_group(id).cloned();
     let Some(group) = group else {
@@ -17,9 +22,27 @@ pub fn GroupDetail(id: u32) -> Element {
     };
     let expenses = state.read().group_expenses(id);
     let users = state.read().users.clone();
+    let members: Vec<_> = users
+        .iter()
+        .filter(|user| group.member_ids.contains(&user.id))
+        .cloned()
+        .collect();
+    let available_members: Vec<_> = users
+        .iter()
+        .filter(|user| !group.member_ids.contains(&user.id))
+        .cloned()
+        .collect();
     let current_user_id = state.read().current_user.id;
 
     let guuid = group.uuid.clone();
+    let selected_member = selected_member_id()
+        .and_then(|user_id| {
+            available_members
+                .iter()
+                .find(|user| user.id == user_id)
+                .cloned()
+        })
+        .or_else(|| available_members.first().cloned());
 
     rsx! {
         div { class: "p-4 sm:p-6 lg:p-8",
@@ -80,19 +103,24 @@ pub fn GroupDetail(id: u32) -> Element {
                         p { class: "text-sm text-red-500 mt-0.5", "This will permanently delete the group and all its data." }
                     }
                     div { class: "flex w-full gap-3 sm:w-auto",
-                        button {
-                            class: "flex-1 sm:flex-none text-sm font-semibold text-white bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg",
-                            onclick: move |_| {
-                                state.write().delete_group(id);
-                                let guuid2 = guuid.clone();
-                                if !guuid2.is_empty() {
-                                    spawn(async move {
-                                        let _ = crate::api::delete_group(&guuid2).await;
-                                    });
+                        {
+                            let guuid_for_delete = guuid.clone();
+                            rsx! {
+                                button {
+                                    class: "flex-1 sm:flex-none text-sm font-semibold text-white bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg",
+                                    onclick: move |_| {
+                                        state.write().delete_group(id);
+                                        let guuid2 = guuid_for_delete.clone();
+                                        if !guuid2.is_empty() {
+                                            spawn(async move {
+                                                let _ = crate::api::delete_group(&guuid2).await;
+                                            });
+                                        }
+                                        // Navigate back to groups is handled by the group being gone
+                                    },
+                                    "Delete"
                                 }
-                                // Navigate back to groups is handled by the group being gone
-                            },
-                            "Delete"
+                            }
                         }
                         button {
                             class: "flex-1 sm:flex-none text-sm font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 px-4 py-2 rounded-lg",
@@ -100,6 +128,146 @@ pub fn GroupDetail(id: u32) -> Element {
                             "Cancel"
                         }
                     }
+                }
+            }
+
+            section { class: "mb-6 bg-white rounded-xl border border-gray-100 shadow-sm",
+                div { class: "flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
+                    div {
+                        h2 { class: "font-semibold text-gray-900", "Members ({members.len()})" }
+                        p { class: "mt-0.5 text-xs text-gray-400", "Only these people can be selected for group expenses" }
+                    }
+                    button {
+                        class: "rounded-lg bg-emerald-500 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50",
+                        disabled: available_members.is_empty() || member_saving(),
+                        onclick: move |_| {
+                            member_error.set(None);
+                            show_add_member.set(true);
+                            if selected_member_id().is_none() {
+                                if let Some(user) = available_members.first() {
+                                    selected_member_id.set(Some(user.id));
+                                }
+                            }
+                        },
+                        "Add member"
+                    }
+                }
+
+                div { class: "divide-y divide-gray-50",
+                    for member in members.iter() {
+                        {
+                            let member_id = member.id;
+                            let member_uuid = member.uuid.clone();
+                            let is_current_user = member_id == current_user_id;
+                            let can_remove = !is_current_user && group.member_ids.len() > 1;
+                            let guuid_for_remove = guuid.clone();
+                            rsx! {
+                                div { key: "{member.id}", class: "flex items-center justify-between gap-3 px-4 py-3 sm:px-5",
+                                    div { class: "flex min-w-0 items-center gap-3",
+                                        div {
+                                            class: "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
+                                            style: "background-color: {member.color}",
+                                            "{member.initials}"
+                                        }
+                                        div { class: "min-w-0",
+                                            p { class: "truncate text-sm font-semibold text-gray-900", "{member.name}" }
+                                            if is_current_user {
+                                                p { class: "text-xs text-gray-400", "You" }
+                                            }
+                                        }
+                                    }
+                                    if can_remove {
+                                        button {
+                                            class: "rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-500 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-50",
+                                            disabled: member_saving(),
+                                            onclick: move |_| {
+                                                member_saving.set(true);
+                                                member_error.set(None);
+                                                state.write().remove_group_member(id, member_id);
+                                                let guuid = guuid_for_remove.clone();
+                                                let user_uuid = member_uuid.clone();
+                                                spawn(async move {
+                                                    match api::remove_group_member(&guuid, &user_uuid).await {
+                                                        Ok(()) => member_saving.set(false),
+                                                        Err(msg) => {
+                                                            state.write().add_group_member(id, member_id);
+                                                            member_error.set(Some(msg));
+                                                            member_saving.set(false);
+                                                        }
+                                                    }
+                                                });
+                                            },
+                                            "Remove"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if *show_add_member.read() {
+                    div { class: "border-t border-gray-100 bg-gray-50 px-4 py-4 sm:px-5",
+                        div { class: "flex flex-col gap-3 sm:flex-row sm:items-center",
+                            select {
+                                class: "min-h-11 flex-1 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-400",
+                                disabled: member_saving(),
+                                onchange: move |e| selected_member_id.set(e.value().parse::<u32>().ok()),
+                                for user in available_members.iter() {
+                                    option {
+                                        key: "{user.id}",
+                                        value: "{user.id}",
+                                        selected: selected_member.as_ref().map(|selected| selected.id) == Some(user.id),
+                                        "{user.name}"
+                                    }
+                                }
+                            }
+                            button {
+                                class: "rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50",
+                                disabled: member_saving() || selected_member.is_none(),
+                                onclick: move |_| {
+                                    let Some(user) = selected_member.clone() else {
+                                        return;
+                                    };
+                                    let Ok(user_uuid) = user.uuid.parse::<uuid::Uuid>() else {
+                                        member_error.set(Some("Selected user is missing a saved id.".to_string()));
+                                        return;
+                                    };
+                                    member_saving.set(true);
+                                    member_error.set(None);
+                                    state.write().add_group_member(id, user.id);
+                                    show_add_member.set(false);
+                                    let guuid = guuid.clone();
+                                    spawn(async move {
+                                        match api::add_group_member(
+                                            &guuid,
+                                            &api::AddMemberRequest { user_id: user_uuid },
+                                        )
+                                        .await
+                                        {
+                                            Ok(_) => member_saving.set(false),
+                                            Err(msg) => {
+                                                state.write().remove_group_member(id, user.id);
+                                                member_error.set(Some(msg));
+                                                member_saving.set(false);
+                                            }
+                                        }
+                                    });
+                                },
+                                if member_saving() { "Adding..." } else { "Add" }
+                            }
+                            button {
+                                class: "rounded-lg px-3 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-100",
+                                disabled: member_saving(),
+                                onclick: move |_| show_add_member.set(false),
+                                "Cancel"
+                            }
+                        }
+                    }
+                }
+
+                if let Some(msg) = member_error.read().as_ref() {
+                    p { class: "border-t border-red-100 bg-red-50 px-5 py-3 text-sm text-red-600", "{msg}" }
                 }
             }
 

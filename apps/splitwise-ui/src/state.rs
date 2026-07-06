@@ -289,6 +289,20 @@ impl AppState {
         }
     }
 
+    pub fn add_group_member(&mut self, group_id: u32, user_id: u32) {
+        if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
+            if !group.member_ids.contains(&user_id) {
+                group.member_ids.push(user_id);
+            }
+        }
+    }
+
+    pub fn remove_group_member(&mut self, group_id: u32, user_id: u32) {
+        if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
+            group.member_ids.retain(|id| *id != user_id);
+        }
+    }
+
     pub fn total_owed(&self) -> f64 {
         self.friends
             .iter()

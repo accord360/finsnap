@@ -23,6 +23,7 @@ pub struct GroupMember {
 pub struct GroupResponse {
     #[serde(flatten)]
     pub group: Group,
+    pub members: Vec<GroupMember>,
     pub member_ids: Vec<Uuid>,
 }
 

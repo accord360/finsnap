@@ -15,6 +15,9 @@ pub fn Landing() -> Element {
     let mut password = use_signal(String::new);
     let mut error = use_signal(|| Option::<String>::None);
     let mut loading = use_signal(|| false);
+    // On native, the OAuth flow opens the system browser; if it can't be
+    // launched automatically, this holds the URL so we can offer a manual link.
+    let mut oauth_url = use_signal(|| Option::<String>::None);
     let mut password_setup_email = use_signal(|| Option::<String>::None);
     let mut otp_sent = use_signal(|| false);
     let mut otp = use_signal(String::new);
@@ -60,16 +63,18 @@ pub fn Landing() -> Element {
             return;
         }
         error.set(None);
+        oauth_url.set(None);
         loading.set(true);
         spawn(async move {
-            let outcome = match oauth::google_access_token().await {
-                Ok(token) => api::google_login(&token).await,
+            let outcome = match oauth::google_sign_in(oauth_url).await {
+                Ok(auth) => api::google_login(auth).await,
                 Err(msg) => Err(msg),
             };
             match outcome {
                 Ok(resp) => auth.write().set(AuthSession::from_response(resp)),
                 Err(msg) => {
                     error.set(Some(msg));
+                    oauth_url.set(None);
                     loading.set(false);
                 }
             }
@@ -134,16 +139,18 @@ pub fn Landing() -> Element {
             return;
         }
         error.set(None);
+        oauth_url.set(None);
         loading.set(true);
         spawn(async move {
-            let outcome = match oauth::facebook_access_token().await {
-                Ok(token) => api::facebook_login(&token).await,
+            let outcome = match oauth::facebook_sign_in(oauth_url).await {
+                Ok(auth) => api::facebook_login(auth).await,
                 Err(msg) => Err(msg),
             };
             match outcome {
                 Ok(resp) => auth.write().set(AuthSession::from_response(resp)),
                 Err(msg) => {
                     error.set(Some(msg));
+                    oauth_url.set(None);
                     loading.set(false);
                 }
             }
@@ -160,7 +167,7 @@ pub fn Landing() -> Element {
             div { class: "hidden lg:flex lg:w-1/2 flex-col justify-between p-12 text-white",
                 style: "background: linear-gradient(135deg, {theme::PRIMARY} 0%, {theme::PRIMARY_DARK} 100%)",
                 div { class: "flex items-center gap-2.5",
-                    span { class: "text-3xl", "💰" }
+                    img { class: "h-9 w-9", src: crate::LOGO, alt: "Splitwise logo" }
                     span { class: "font-bold text-xl tracking-tight", "Splitwise" }
                 }
                 div {
@@ -185,7 +192,7 @@ pub fn Landing() -> Element {
 
                     // Brand (visible on small screens where the left panel is hidden)
                     div { class: "lg:hidden flex items-center justify-center gap-2.5 mb-6",
-                        span { class: "text-3xl", "💰" }
+                        img { class: "h-9 w-9", src: crate::LOGO, alt: "Splitwise logo" }
                         span { class: "font-bold text-xl tracking-tight text-gray-900", "Splitwise" }
                     }
 
@@ -213,6 +220,24 @@ pub fn Landing() -> Element {
                                 onclick: meta,
                                 MetaIcon {}
                                 "Continue with Meta"
+                            }
+                        }
+
+                        // Native sign-in opens the system browser. If we can't
+                        // launch it automatically (mobile), offer a manual link.
+                        if oauth::IS_NATIVE {
+                            if let Some(url) = oauth_url() {
+                                a {
+                                    class: "mt-2.5 block text-center text-sm font-medium text-emerald-600 hover:text-emerald-700 underline",
+                                    href: "{url}",
+                                    target: "_blank",
+                                    rel: "noopener noreferrer",
+                                    "Having trouble? Open the sign-in page in your browser →"
+                                }
+                            } else {
+                                p { class: "mt-2.5 text-center text-xs text-gray-400",
+                                    "Signing in opens your system browser."
+                                }
                             }
                         }
 

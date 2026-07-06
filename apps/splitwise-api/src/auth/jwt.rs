@@ -12,7 +12,7 @@
 // Python equivalent: PyJWT
 
 use chrono::Utc;
-use jsonwebtoken::{EncodingKey, Header, encode};
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -41,4 +41,69 @@ pub fn encode_token(user_id: Uuid, secret: &str) -> AppResult<String> {
         &EncodingKey::from_secret(secret.as_bytes()),
     )
     .map_err(|e| AppError::Unauthorized(format!("failed to create token: {e}")))
+}
+
+/// Verify a JWT's signature and expiry, returning the user id from its `sub`
+/// claim. This is how the server establishes *who* is calling — never trust a
+/// user id supplied in the path or query string.
+pub fn decode_token(token: &str, secret: &str) -> AppResult<Uuid> {
+    let data = decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &Validation::new(Algorithm::HS256), // validates the `exp` claim by default
+    )
+    .map_err(|e| AppError::Unauthorized(format!("invalid token: {e}")))?;
+
+    Uuid::parse_str(&data.claims.sub)
+        .map_err(|e| AppError::Unauthorized(format!("invalid token subject: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &str = "test-secret";
+
+    #[test]
+    fn encode_decode_round_trip() {
+        let user_id = Uuid::new_v4();
+        let token = encode_token(user_id, SECRET).expect("encode failed");
+        let decoded = decode_token(&token, SECRET).expect("decode failed");
+        assert_eq!(decoded, user_id);
+    }
+
+    #[test]
+    fn decode_rejects_wrong_secret() {
+        let user_id = Uuid::new_v4();
+        let token = encode_token(user_id, SECRET).expect("encode failed");
+        let result = decode_token(&token, "different-secret");
+        assert!(result.is_err(), "should reject token signed with another secret");
+    }
+
+    #[test]
+    fn decode_rejects_garbage() {
+        let result = decode_token("not.a.jwt", SECRET);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn decode_rejects_expired_token() {
+        // Build a token whose `exp` is already in the past. jsonwebtoken's
+        // default validation has a 60s leeway, so we go well beyond that.
+        let now = Utc::now().timestamp();
+        let claims = Claims {
+            sub: Uuid::new_v4().to_string(),
+            iat: (now - 10_000) as usize,
+            exp: (now - 5_000) as usize,
+        };
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(SECRET.as_bytes()),
+        )
+        .expect("encode failed");
+
+        let result = decode_token(&token, SECRET);
+        assert!(result.is_err(), "expired token should be rejected");
+    }
 }

@@ -1,6 +1,9 @@
 use crate::{auth::AuthState, state::AppState, Route};
 use dioxus::prelude::*;
-
+use dioxus_icons::lucide::{
+    Activity as ActivityIcon, House as HomeIcon, LogOut as LogOutIcon, Plus as PlusIcon,
+    Receipt as ReceiptIcon, Scale as ScaleIcon, Settings as SettingsIcon, Users as UsersIcon,
+};
 #[component]
 pub fn Sidebar() -> Element {
     let state = use_context::<Signal<AppState>>();
@@ -14,7 +17,7 @@ pub fn Sidebar() -> Element {
             // Logo
             div { class: "px-6 py-5 border-b border-gray-700/50",
                 div { class: "flex items-center gap-2.5",
-                    span { class: "text-2xl", "💰" }
+                    img { class: "h-8 w-8", src: crate::LOGO, alt: "Splitwise logo" }
                     span { class: "text-white font-bold text-lg tracking-tight", "Splitwise" }
                 }
             }
@@ -24,19 +27,19 @@ pub fn Sidebar() -> Element {
                 Link {
                     to: Route::NewExpenseRoot {},
                     class: "w-full bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm",
-                    span { class: "text-base font-bold", "+" }
+                    PlusIcon { size: 18 }
                     "Add expense"
                 }
             }
 
             // Nav
             nav { class: "flex-1 px-3 space-y-0.5",
-                NavLink { to: Route::Dashboard {}, icon: "🏠", label: "Dashboard" }
-                NavLink { to: Route::Groups {}, icon: "👥", label: "Groups" }
-                NavLink { to: Route::Expenses {}, icon: "💸", label: "Expenses" }
-                NavLink { to: Route::Friends {}, icon: "🤝", label: "Friends" }
-                NavLink { to: Route::Activity {}, icon: "📋", label: "Activity" }
-                NavLink { to: Route::Settings {}, icon: "⚙️", label: "Settings" }
+                NavLink { to: Route::Dashboard {}, label: "Dashboard", HomeIcon { size: 20 } }
+                NavLink { to: Route::Groups {}, label: "Groups", UsersIcon { size: 20 } }
+                NavLink { to: Route::Expenses {}, label: "Expenses", ReceiptIcon { size: 20 } }
+                NavLink { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
+                NavLink { to: Route::Activity {}, label: "Activity", ActivityIcon { size: 20 } }
+                NavLink { to: Route::Settings {}, label: "Settings", SettingsIcon { size: 20 } }
             }
 
             // User
@@ -59,52 +62,23 @@ pub fn Sidebar() -> Element {
                         class: "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-white",
                         title: "Log out",
                         onclick: move |_| auth.write().clear(),
-                        "⏻"
+                        LogOutIcon { size: 18 }
                     }
                 }
-            }
-        }
-
-        div { class: "lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80",
-            Link {
-                to: Route::NewExpenseRoot {},
-                class: "absolute right-4 -top-14 h-12 w-12 rounded-full bg-emerald-500 text-white text-2xl font-semibold shadow-lg shadow-emerald-500/30 active:bg-emerald-600",
-                title: "Add expense",
-                "+"
-            }
-            nav { class: "grid grid-cols-5 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]",
-                MobileNavLink { to: Route::Dashboard {}, icon: "🏠", label: "Home" }
-                MobileNavLink { to: Route::Groups {}, icon: "👥", label: "Groups" }
-                MobileNavLink { to: Route::Expenses {}, icon: "💸", label: "Expenses" }
-                MobileNavLink { to: Route::Friends {}, icon: "🤝", label: "Friends" }
-                MobileNavLink { to: Route::Profile {}, icon: "👤", label: "Profile" }
             }
         }
     }
 }
 
 #[component]
-fn NavLink(to: Route, icon: &'static str, label: &'static str) -> Element {
+fn NavLink(to: Route, label: &'static str, children: Element) -> Element {
     rsx! {
         Link {
             to,
             active_class: "bg-gray-700 text-white",
             class: "flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-400 hover:bg-gray-700/60 hover:text-white transition-colors text-sm",
-            span { class: "text-base w-5 text-center flex-shrink-0", "{icon}" }
+            span { class: "w-5 flex-shrink-0 flex items-center justify-center", {children} }
             span { "{label}" }
-        }
-    }
-}
-
-#[component]
-fn MobileNavLink(to: Route, icon: &'static str, label: &'static str) -> Element {
-    rsx! {
-        Link {
-            to,
-            active_class: "text-emerald-600",
-            class: "flex min-w-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-medium text-gray-500 active:bg-gray-100",
-            span { class: "text-lg leading-none", "{icon}" }
-            span { class: "max-w-full truncate", "{label}" }
         }
     }
 }

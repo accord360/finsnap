@@ -1,21 +1,7 @@
-mod auth;
-mod dto;
-mod error;
-mod handlers;
-mod models;
-mod repositories;
-mod router;
-mod telemetry;
-
 use std::sync::Arc;
 
 use sqlx::postgres::PgPoolOptions;
-
-pub struct AppState {
-    pub db: sqlx::PgPool,
-    pub jwt_secret: String,
-    pub google_client_id: String,
-}
+use splitwise_api::AppState;
 
 #[tokio::main]
 async fn main() {
@@ -24,13 +10,18 @@ async fn main() {
 
     let otlp_endpoint =
         std::env::var("OTLP_ENDPOINT").unwrap_or_else(|_| "http://localhost:4317".to_string());
-    let tracer_provider = telemetry::init(&otlp_endpoint);
+    let tracer_provider = splitwise_api::telemetry::init(&otlp_endpoint);
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
     let google_client_id = std::env::var("GOOGLE_CLIENT_ID").expect("GOOGLE_CLIENT_ID must be set");
+    let google_desktop_client_id = std::env::var("GOOGLE_DESKTOP_CLIENT_ID").unwrap_or_default();
+    let google_desktop_client_secret =
+        std::env::var("GOOGLE_DESKTOP_CLIENT_SECRET").unwrap_or_default();
+    let facebook_app_id = std::env::var("FACEBOOK_APP_ID").unwrap_or_default();
+    let facebook_app_secret = std::env::var("FACEBOOK_APP_SECRET").unwrap_or_default();
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -49,10 +40,14 @@ async fn main() {
         db: pool,
         jwt_secret,
         google_client_id,
+        google_desktop_client_id,
+        google_desktop_client_secret,
+        facebook_app_id,
+        facebook_app_secret,
     });
 
     let addr = format!("{host}:{port}");
-    let app = router::build(state);
+    let app = splitwise_api::router::build(state);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .expect("failed to bind");
@@ -64,7 +59,7 @@ async fn main() {
         .await
         .unwrap();
 
-    telemetry::shutdown(tracer_provider);
+    splitwise_api::telemetry::shutdown(tracer_provider);
 }
 
 async fn shutdown_signal() {

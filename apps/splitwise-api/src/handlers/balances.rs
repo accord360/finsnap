@@ -14,22 +14,24 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::State,
 };
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::{
     AppState,
+    auth::middleware::AuthUser,
     error::AppResult,
     repositories::{expense_repo, settlement_repo, user_repo},
 };
 use splitwise_shared::user::{Balance, UserBalances};
 
-// GET /balances/:user_id — returns what this user owes and is owed by others
+// GET /balances — returns what the authenticated caller owes and is owed.
+// Identity always comes from the JWT, never from a path/query value.
 pub async fn get_user_balances(
     State(state): State<Arc<AppState>>,
-    Path(user_id): Path<Uuid>,
+    AuthUser(user_id): AuthUser,
 ) -> AppResult<Json<UserBalances>> {
     // Run both queries concurrently — like Go's errgroup or Promise.all in TS
     // tokio::join! drives both futures simultaneously on the same thread

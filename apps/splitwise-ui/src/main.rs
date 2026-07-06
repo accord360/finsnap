@@ -4,22 +4,32 @@ mod api;
 mod auth;
 mod components;
 mod models;
+mod money;
 mod oauth;
 mod pages;
+mod preferences;
 mod state;
 mod theme;
 
 use auth::AuthState;
-use components::{expense_modal::ExpenseModal, sidebar::Sidebar};
+use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
 use pages::{
-    activity::Activity, dashboard::Dashboard, expenses::Expenses, friends::Friends,
+    activity::Activity, balances::Balances, dashboard::Dashboard, expenses::Expenses,
     group_detail::GroupDetail, groups::Groups, landing::Landing, new_expense::NewExpense,
     profile::Profile, settings::Settings,
 };
+use preferences::PreferencesState;
 use state::{AppState, ModalState};
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 const MAIN_CSS: Asset = asset!("/assets/main.css");
+const FAVICON_ICO: Asset = asset!("/assets/favicon.ico");
+const FAVICON_32: Asset = asset!("/assets/favicon_io/favicon-32x32.png");
+const FAVICON_16: Asset = asset!("/assets/favicon_io/favicon-16x16.png");
+const APPLE_TOUCH_ICON: Asset = asset!("/assets/favicon_io/apple-touch-icon.png");
+/// App logo, shown in the sidebar and on the landing page. Referenced from other
+/// modules as `crate::LOGO`.
+const LOGO: Asset = asset!("/assets/logo.svg");
 
 #[derive(Debug, Clone, Routable, PartialEq)]
 #[rustfmt::skip]
@@ -37,8 +47,8 @@ pub enum Route {
         NewExpenseRoot {},
         #[route("/groups/:id/expenses/new")]
         NewGroupExpense { id: u32 },
-        #[route("/friends")]
-        Friends {},
+        #[route("/balances")]
+        Balances {},
         #[route("/activity")]
         Activity {},
         #[route("/profile")]
@@ -62,9 +72,16 @@ fn App() -> Element {
     // Auth session is provided at the root so both the landing page and the
     // in-app sidebar (logout) can read/modify it.
     let auth = use_context_provider(|| Signal::new(AuthState::load()));
+    // Preferences (currency, theme, notifications) are provided at the root so
+    // the settings page and any money-formatting helper can read them.
+    let _prefs = use_context_provider(|| Signal::new(PreferencesState::load()));
     let logged_in = auth.read().session.is_some();
 
     rsx! {
+        document::Link { rel: "icon", r#type: "image/x-icon", href: FAVICON_ICO }
+        document::Link { rel: "icon", r#type: "image/png", sizes: "32x32", href: FAVICON_32 }
+        document::Link { rel: "icon", r#type: "image/png", sizes: "16x16", href: FAVICON_16 }
+        document::Link { rel: "apple-touch-icon", sizes: "180x180", href: APPLE_TOUCH_ICON }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
         if logged_in {
@@ -107,9 +124,9 @@ fn AppLayout() -> Element {
     let is_loading = state.read().loading;
 
     rsx! {
-        div { class: "min-h-dvh bg-gray-50 font-sans lg:h-screen lg:overflow-hidden",
+        div { class: "h-dvh bg-gray-50 font-sans overflow-hidden",
             if is_loading {
-                div { class: "flex min-h-dvh items-center justify-center",
+                div { class: "flex h-dvh items-center justify-center",
                     div { class: "text-center",
                         p { class: "text-5xl mb-4", "💸" }
                         p { class: "text-gray-400 font-medium", "Loading…" }
@@ -117,9 +134,10 @@ fn AppLayout() -> Element {
                 }
             } else {
                 Sidebar {}
-                main { class: "min-h-dvh pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:ml-64 lg:h-screen lg:overflow-y-auto lg:pb-0",
+                main { class: "h-dvh overflow-hidden lg:ml-64",
                     Outlet::<Route> {}
                 }
+                BottomNav {}
                 if show_modal {
                     ExpenseModal {}
                 }

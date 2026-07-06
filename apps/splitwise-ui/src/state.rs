@@ -99,8 +99,11 @@ impl AppState {
             }
         };
 
-        // Fetch groups before expenses so we can map group UUIDs → local IDs
-        let api_groups = crate::api::fetch_groups().await.unwrap_or_default();
+        // Fetch groups before expenses so we can map group UUIDs → local IDs.
+        // The server scopes results to the authenticated caller via the JWT.
+        let api_groups = crate::api::fetch_groups()
+            .await
+            .unwrap_or_default();
         let group_uuid_to_id: std::collections::HashMap<String, u32> = api_groups
             .iter()
             .enumerate()
@@ -127,7 +130,10 @@ impl AppState {
             })
             .collect();
 
-        let api_expenses = crate::api::fetch_expenses().await.unwrap_or_default();
+        // The server scopes expenses to the authenticated caller via the JWT.
+        let api_expenses = crate::api::fetch_expenses()
+            .await
+            .unwrap_or_default();
         let mut next_id = (users.len() + groups.len() + 1) as u32;
 
         let mut expenses = Vec::with_capacity(api_expenses.len());
@@ -182,8 +188,9 @@ impl AppState {
 
         // API sign convention: amount > 0 = you owe them; amount < 0 = they owe you.
         // UI convention:       balance > 0 = they owe you; balance < 0 = you owe them.
+        // The server returns balances for the authenticated caller via the JWT.
         let balances = if !current_user_uuid.is_empty() {
-            crate::api::fetch_balances(&current_user_uuid)
+            crate::api::fetch_balances()
                 .await
                 .unwrap_or_else(|_| splitwise_shared::user::UserBalances {
                     user_id: uuid::Uuid::nil(),

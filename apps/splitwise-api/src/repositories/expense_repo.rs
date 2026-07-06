@@ -67,10 +67,22 @@ pub async fn create(
     Ok((expense, result_payments, result_splits))
 }
 
-pub async fn find_all(pool: &PgPool) -> Result<Vec<Expense>, sqlx::Error> {
-    sqlx::query_as::<_, Expense>("SELECT * FROM expenses ORDER BY created_at DESC")
-        .fetch_all(pool)
-        .await
+/// Expenses the given user is involved in: they paid, they owe a split, or the
+/// expense belongs to a group they're a member of.
+pub async fn find_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Expense>, sqlx::Error> {
+    sqlx::query_as::<_, Expense>(
+        "SELECT DISTINCT e.* FROM expenses e
+         LEFT JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = $1
+         LEFT JOIN expense_payments ep ON ep.expense_id = e.id AND ep.user_id = $1
+         LEFT JOIN expense_splits es ON es.expense_id = e.id AND es.user_id = $1
+         WHERE gm.user_id IS NOT NULL
+            OR ep.user_id IS NOT NULL
+            OR es.user_id IS NOT NULL
+         ORDER BY e.created_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Expense>, sqlx::Error> {
@@ -107,6 +119,36 @@ pub async fn find_payments(
         .bind(expense_id)
         .fetch_all(pool)
         .await
+}
+
+/// True if `user_id` paid for or is owed a split of the expense, or is a member
+/// of the expense's group.
+pub async fn is_participant(
+    pool: &PgPool,
+    expense_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1::BIGINT FROM expenses e
+         WHERE e.id = $1
+           AND EXISTS (
+             SELECT 1 FROM expense_payments ep
+             WHERE ep.expense_id = e.id AND ep.user_id = $2
+           )
+         OR EXISTS (
+             SELECT 1 FROM expense_splits es
+             WHERE es.expense_id = e.id AND es.user_id = $2
+           )
+         OR EXISTS (
+             SELECT 1 FROM group_members gm
+             WHERE gm.group_id = e.group_id AND gm.user_id = $2
+           )",
+    )
+    .bind(expense_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
 }
 
 pub async fn delete(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {

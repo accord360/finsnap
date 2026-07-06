@@ -17,12 +17,13 @@ use tracing::Level;
 
 use crate::{
     AppState,
+    auth::middleware::require_auth,
     handlers::{auth, balances, expenses, groups, settlements, users},
 };
 
 pub fn build(state: Arc<AppState>) -> Router {
-    Router::new()
-        // ── Public routes (no JWT required) ──────────────────────────────────
+    // ── Public routes (no JWT required) ──────────────────────────────────────
+    let public = Router::new()
         .route("/health", get(|| async { "OK" }))
         .route("/auth/google", post(auth::google_login))
         .route("/auth/facebook", post(auth::facebook_login))
@@ -35,8 +36,12 @@ pub fn build(state: Arc<AppState>) -> Router {
         .route(
             "/auth/password-setup/confirm",
             post(auth::confirm_password_setup),
-        )
-        // ── App routes ───────────────────────────────────────────────────────
+        );
+
+    // ── Protected routes (require a valid Bearer token) ──────────────────────
+    // `require_auth` verifies the JWT and injects the caller's id, which handlers
+    // read via the `AuthUser` extractor to scope data to that user.
+    let protected = Router::new()
         .route("/users", post(users::create_user).get(users::list_users))
         .route("/users/{id}", get(users::get_user))
         .route(
@@ -69,7 +74,11 @@ pub fn build(state: Arc<AppState>) -> Router {
             "/settlements",
             post(settlements::create_settlement).get(settlements::list_settlements),
         )
-        .route("/balances/{user_id}", get(balances::get_user_balances))
+        .route("/balances", get(balances::get_user_balances))
+        .layer(from_fn_with_state(state.clone(), require_auth));
+
+    public
+        .merge(protected)
         .layer(from_fn_with_state(state.clone(), ensure_schema))
         .with_state(state)
         .layer(

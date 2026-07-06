@@ -4,6 +4,7 @@ use crate::{
     Route,
 };
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{Pencil as PencilIcon, Trash2 as TrashIcon};
 
 #[component]
 pub fn GroupDetail(id: u32) -> Element {
@@ -18,7 +19,7 @@ pub fn GroupDetail(id: u32) -> Element {
 
     let group = state.read().get_group(id).cloned();
     let Some(group) = group else {
-        return rsx! { div { class: "p-4 sm:p-6 lg:p-8 text-gray-500", "Group not found." } };
+        return rsx! { div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8 text-gray-500", "Group not found." } };
     };
     let expenses = state.read().group_expenses(id);
     let users = state.read().users.clone();
@@ -45,7 +46,7 @@ pub fn GroupDetail(id: u32) -> Element {
         .or_else(|| available_members.first().cloned());
 
     rsx! {
-        div { class: "p-4 sm:p-6 lg:p-8",
+        div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8",
             // Breadcrumb
             div { class: "flex items-center gap-2 text-sm text-gray-400 mb-6",
                 Link { to: Route::Groups {}, class: "hover:text-gray-600", "Groups" }
@@ -68,12 +69,12 @@ pub fn GroupDetail(id: u32) -> Element {
                     if group.your_balance > 0.0 {
                         div { class: "bg-emerald-50 rounded-xl px-4 py-3 text-center",
                             p { class: "text-xs text-emerald-600 font-medium", "you are owed" }
-                            p { class: "text-xl font-bold text-emerald-600", "${group.your_balance:.2}" }
+                            p { class: "text-xl font-bold text-emerald-600", "{crate::money::format(group.your_balance)}" }
                         }
                     } else if group.your_balance < 0.0 {
                         div { class: "bg-red-50 rounded-xl px-4 py-3 text-center",
                             p { class: "text-xs text-red-500 font-medium", "you owe" }
-                            p { class: "text-xl font-bold text-red-500", "${group.your_balance.abs():.2}" }
+                            p { class: "text-xl font-bold text-red-500", "{crate::money::format((-group.your_balance).abs())}" }
                         }
                     } else {
                         div { class: "bg-gray-100 rounded-xl px-4 py-3 text-center",
@@ -305,13 +306,13 @@ pub fn GroupDetail(id: u32) -> Element {
                                         }
                                         div { class: "flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:flex-nowrap sm:justify-end sm:ml-4",
                                             div { class: "text-right",
-                                                p { class: "text-sm font-semibold text-gray-900", "${expense.amount:.2}" }
+                                                p { class: "text-sm font-semibold text-gray-900", "{crate::money::format(expense.amount)}" }
                                                 if expense.settled {
                                                     p { class: "text-xs text-gray-400", "settled" }
                                                 } else if expense.payments.iter().any(|payment| payment.user_id == current_user_id) {
-                                                    p { class: "text-xs text-emerald-600 font-medium", "you lent ${expense_effect_for_user(expense, current_user_id):.2}" }
+                                                    p { class: "text-xs text-emerald-600 font-medium", "you lent {crate::money::format(expense_effect_for_user(expense, current_user_id))}" }
                                                 } else {
-                                                    p { class: "text-xs text-red-500 font-medium", "you borrowed ${expense.your_share:.2}" }
+                                                    p { class: "text-xs text-red-500 font-medium", "you borrowed {crate::money::format(expense.your_share)}" }
                                                 }
                                             }
                                             if is_confirming {
@@ -340,17 +341,19 @@ pub fn GroupDetail(id: u32) -> Element {
                                             } else {
                                                 div { class: "flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity",
                                                     button {
-                                                        class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg",
+                                                        class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
+                                                        title: "Edit",
                                                         onclick: move |_| {
                                                             modal.write().edit_expense_id = Some(eid);
                                                             modal.write().show_add_expense = true;
                                                         },
-                                                        "✏️"
+                                                        PencilIcon { size: 16 }
                                                     }
                                                     button {
-                                                        class: "p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg",
+                                                        class: "p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors",
+                                                        title: "Delete",
                                                         onclick: move |_| confirm_delete_expense.set(Some(eid)),
-                                                        "🗑️"
+                                                        TrashIcon { size: 16 }
                                                     }
                                                 }
                                             }

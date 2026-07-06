@@ -1,9 +1,11 @@
 use crate::{
+    components::page_layout::PageLayout,
     models::{amount_color, fmt_amount},
     state::AppState,
     Route,
 };
 use dioxus::prelude::*;
+use dioxus_icons::lucide::Plus as PlusIcon;
 
 #[component]
 pub fn Dashboard() -> Element {
@@ -17,35 +19,31 @@ pub fn Dashboard() -> Element {
     let groups = state.read().groups.clone();
 
     rsx! {
-        div { class: "p-4 sm:p-6 lg:p-8",
-            // Header
-            div { class: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6 lg:mb-8",
-                div {
-                    h1 { class: "text-2xl font-bold text-gray-900", "Dashboard" }
-                    p { class: "text-sm text-gray-400 mt-0.5", "Your balance overview" }
-                }
+        PageLayout {
+            title: "Dashboard",
+            description: "Your balance overview".to_string(),
+            actions: rsx! {
                 Link {
                     to: Route::NewExpenseRoot {},
-                    class: "w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2",
-                    span { class: "font-bold text-base", "+" }
-                    "Add expense"
+                    class: "flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-colors",
+                    PlusIcon { size: 16 }
+                    "Add"
                 }
-            }
-
+            },
             // Balance cards
             div { class: "grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 lg:mb-8",
-                BalanceCard { label: "Net balance", amount: net, always_green: false }
-                BalanceCard { label: "You are owed", amount: owed, always_green: true }
-                BalanceCard { label: "You owe", amount: owe, always_green: false }
+                BalanceCard { label: "Net balance", amount: net, tone: CardTone::Signed }
+                BalanceCard { label: "You are owed", amount: owed, tone: CardTone::Credit }
+                BalanceCard { label: "You owe", amount: owe, tone: CardTone::Debt }
             }
 
             // Two-column grid
             div { class: "grid grid-cols-1 xl:grid-cols-2 gap-4 lg:gap-6 mb-4 lg:mb-6",
-                // Friends
+                // Balances
                 div { class: "bg-white rounded-xl border border-gray-100 shadow-sm",
                     div { class: "px-5 py-4 border-b border-gray-100 flex items-center justify-between",
-                        h2 { class: "font-semibold text-gray-900", "Friends" }
-                        Link { to: Route::Friends {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
+                        h2 { class: "font-semibold text-gray-900", "Balances" }
+                        Link { to: Route::Balances {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
                     }
                     div { class: "divide-y divide-gray-50",
                         for f in friends.iter() {
@@ -64,9 +62,9 @@ pub fn Dashboard() -> Element {
                                 }
                                 div { class: "text-right flex-shrink-0",
                                     if f.balance > 0.0 {
-                                        p { class: "text-sm text-emerald-600 font-semibold", "owes you ${f.balance:.2}" }
+                                        p { class: "text-sm text-emerald-600 font-semibold", "owes you {crate::money::format(f.balance)}" }
                                     } else if f.balance < 0.0 {
-                                        p { class: "text-sm text-red-500 font-semibold", "you owe ${f.balance.abs():.2}" }
+                                        p { class: "text-sm text-red-500 font-semibold", "you owe {crate::money::format((-f.balance).abs())}" }
                                     } else {
                                         p { class: "text-sm text-gray-400", "settled" }
                                     }
@@ -133,17 +131,28 @@ pub fn Dashboard() -> Element {
     }
 }
 
+/// How a balance card colors and formats its amount.
+#[derive(Clone, PartialEq)]
+enum CardTone {
+    /// Signed net value: green when ≥ 0, red when < 0, shown with a +/- sign.
+    Signed,
+    /// Always money owed to you: green, shown as a plain positive amount.
+    Credit,
+    /// Always money you owe: red, shown as a plain positive amount.
+    Debt,
+}
+
 #[component]
-fn BalanceCard(label: String, amount: f64, always_green: bool) -> Element {
-    let color = if always_green || amount >= 0.0 {
-        "text-emerald-600"
-    } else {
-        "text-red-500"
+fn BalanceCard(label: String, amount: f64, tone: CardTone) -> Element {
+    let color = match tone {
+        CardTone::Credit => "text-emerald-600",
+        CardTone::Debt => "text-red-500",
+        CardTone::Signed if amount >= 0.0 => "text-emerald-600",
+        CardTone::Signed => "text-red-500",
     };
-    let display = if always_green {
-        format!("${:.2}", amount)
-    } else {
-        fmt_amount(amount)
+    let display = match tone {
+        CardTone::Signed => fmt_amount(amount),
+        CardTone::Credit | CardTone::Debt => crate::money::format(amount),
     };
     rsx! {
         div { class: "bg-white rounded-xl px-4 sm:px-6 py-4 sm:py-5 shadow-sm border border-gray-100",

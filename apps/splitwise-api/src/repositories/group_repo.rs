@@ -11,10 +11,17 @@ pub async fn create(pool: &PgPool, name: String, created_by: Uuid) -> Result<Gro
         .await
 }
 
-pub async fn find_all(pool: &PgPool) -> Result<Vec<Group>, sqlx::Error> {
-    sqlx::query_as::<_, Group>("SELECT * FROM groups ORDER BY created_at DESC")
-        .fetch_all(pool)
-        .await
+/// Groups the given user is a member of.
+pub async fn find_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Group>, sqlx::Error> {
+    sqlx::query_as::<_, Group>(
+        "SELECT g.* FROM groups g
+         JOIN group_members gm ON gm.group_id = g.id
+         WHERE gm.user_id = $1
+         ORDER BY g.created_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Group>, sqlx::Error> {
@@ -87,4 +94,25 @@ pub async fn update_name(
         .bind(id)
         .fetch_optional(pool)
         .await
+}
+
+/// True if `user_id` is a member of the group.
+pub async fn is_member(pool: &PgPool, group_id: Uuid, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT group_id FROM group_members WHERE group_id = $1 AND user_id = $2")
+            .bind(group_id)
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.is_some())
+}
+
+/// True if `user_id` created the group.
+pub async fn is_creator(pool: &PgPool, group_id: Uuid, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM groups WHERE id = $1 AND created_by = $2")
+        .bind(group_id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some())
 }

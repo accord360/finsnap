@@ -24,10 +24,16 @@ pub async fn create(
     .await
 }
 
-pub async fn find_all(pool: &PgPool) -> Result<Vec<Settlement>, sqlx::Error> {
-    sqlx::query_as::<_, Settlement>("SELECT * FROM settlements ORDER BY created_at DESC")
-        .fetch_all(pool)
-        .await
+/// Settlements where the given user is either the payer or the payee.
+pub async fn find_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Settlement>, sqlx::Error> {
+    sqlx::query_as::<_, Settlement>(
+        "SELECT * FROM settlements
+         WHERE payer_id = $1 OR payee_id = $1
+         ORDER BY created_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
 }
 
 // Returns aggregate paid amounts between user pairs — used in balance computation.

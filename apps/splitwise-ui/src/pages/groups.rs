@@ -1,5 +1,10 @@
-use crate::{components::group_modal::GroupModal, state::AppState, Route};
+use crate::{
+    components::{group_modal::GroupModal, page_header::PageHeader},
+    state::AppState,
+    Route,
+};
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon};
 
 #[component]
 pub fn Groups() -> Element {
@@ -11,20 +16,23 @@ pub fn Groups() -> Element {
     let mut rename_val = use_signal(String::new);
 
     rsx! {
-        div { class: "p-4 sm:p-6 lg:p-8",
-            div { class: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6 lg:mb-8",
-                div {
-                    h1 { class: "text-2xl font-bold text-gray-900", "Groups" }
-                    p { class: "text-sm text-gray-400 mt-0.5", "{groups.len()} groups" }
-                }
-                button {
-                    class: "w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2",
-                    onclick: move |_| show_create.set(true),
-                    span { class: "font-bold text-base", "+" }
-                    "Start a group"
+        div { class: "page-shell flex h-full min-h-0 flex-col",
+            PageHeader {
+                div { class: "flex items-center justify-between gap-4",
+                    div {
+                        h1 { class: "text-xl font-bold text-gray-900", "Groups" }
+                        p { class: "text-xs text-gray-400 mt-0.5", "{groups.len()} groups" }
+                    }
+                    button {
+                        class: "flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-colors",
+                        onclick: move |_| show_create.set(true),
+                        PlusIcon { size: 16 }
+                        "New group"
+                    }
                 }
             }
 
+            div { class: "page-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8",
             if groups.is_empty() {
                 div { class: "flex flex-col items-center justify-center py-24 text-center",
                     p { class: "text-5xl mb-4", "👥" }
@@ -54,23 +62,23 @@ pub fn Groups() -> Element {
                                     if !is_confirming && !is_renaming {
                                         div { class: "absolute top-3 right-3 flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity",
                                             button {
-                                                class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg text-xs",
+                                                class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
                                                 title: "Rename",
                                                 onclick: move |e| {
                                                     e.stop_propagation();
                                                     rename_val.set(gname.clone());
                                                     rename_id.set(Some(gid));
                                                 },
-                                                "✏️"
+                                                PencilIcon { size: 16 }
                                             }
                                             button {
-                                                class: "p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg text-xs",
+                                                class: "p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors",
                                                 title: "Delete",
                                                 onclick: move |e| {
                                                     e.stop_propagation();
                                                     confirm_delete_id.set(Some(gid));
                                                 },
-                                                "🗑️"
+                                                TrashIcon { size: 16 }
                                             }
                                         }
                                     }
@@ -165,13 +173,13 @@ pub fn Groups() -> Element {
                                             }
                                             div { class: "border-t border-gray-100 pt-4",
                                                 if g.your_balance > 0.0 {
-                                                    p { class: "text-xl font-bold text-emerald-600", "+${g.your_balance:.2}" }
+                                                    p { class: "text-xl font-bold text-emerald-600", "{crate::money::format_signed(g.your_balance)}" }
                                                     p { class: "text-xs text-gray-400 mt-0.5", "others owe you" }
                                                 } else if g.your_balance < 0.0 {
-                                                    p { class: "text-xl font-bold text-red-500", "-${g.your_balance.abs():.2}" }
+                                                    p { class: "text-xl font-bold text-red-500", "{crate::money::format_signed(g.your_balance)}" }
                                                     p { class: "text-xs text-gray-400 mt-0.5", "you owe" }
                                                 } else {
-                                                    p { class: "text-xl font-bold text-gray-400", "$0.00" }
+                                                    p { class: "text-xl font-bold text-gray-400", "{crate::money::format(0.0)}" }
                                                     p { class: "text-xs text-gray-400 mt-0.5", "all settled up" }
                                                 }
                                             }
@@ -188,6 +196,7 @@ pub fn Groups() -> Element {
                         }
                     }
                 }
+            }
             }
         }
 

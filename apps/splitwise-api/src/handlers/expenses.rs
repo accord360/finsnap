@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
+    auth::middleware::AuthUser,
     dto::expense::{CreateExpenseRequest, ExpenseResponse, UpdateExpenseRequest},
     dto::user::ListResponse,
     error::{AppError, AppResult},
@@ -19,6 +20,7 @@ use crate::{
 
 pub async fn create_expense(
     State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
     Json(req): Json<CreateExpenseRequest>,
 ) -> AppResult<(StatusCode, Json<ExpenseResponse>)> {
     // Validate that splits sum to total — business logic lives in the handler,
@@ -41,6 +43,15 @@ pub async fn create_expense(
     if req.payments.is_empty() || req.splits.is_empty() {
         return Err(AppError::BadRequest(
             "at least one payment and one split are required".to_string(),
+        ));
+    }
+
+    // The caller must be a participant — they paid or are owed a split.
+    let involved = req.payments.iter().any(|p| p.user_id == user_id)
+        || req.splits.iter().any(|s| s.user_id == user_id);
+    if !involved {
+        return Err(AppError::Forbidden(
+            "you can only create an expense that involves you".to_string(),
         ));
     }
 
@@ -68,15 +79,19 @@ pub async fn create_expense(
 
 pub async fn list_expenses(
     State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
 ) -> AppResult<Json<ListResponse<Expense>>> {
-    let expenses = expense_repo::find_all(&state.db).await?;
+    // Identity comes from the JWT — the server scopes results to the caller.
+    let expenses = expense_repo::find_for_user(&state.db, user_id).await?;
     Ok(Json(ListResponse::new(expenses)))
 }
 
 pub async fn get_expense(
     State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<ExpenseResponse>> {
+    crate::authz::require_expense_participant(&state.db, id, user_id).await?;
     let expense = expense_repo::find_by_id(&state.db, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("expense {id} not found")))?;
@@ -93,9 +108,11 @@ pub async fn get_expense(
 
 pub async fn update_expense(
     State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateExpenseRequest>,
 ) -> AppResult<Json<ExpenseResponse>> {
+    crate::authz::require_expense_participant(&state.db, id, user_id).await?;
     let payments_sum: Decimal = req.payments.iter().map(|p| p.amount).sum();
     let splits_sum: Decimal = req.splits.iter().map(|s| s.amount).sum();
     if payments_sum != req.total_amount {
@@ -140,8 +157,10 @@ pub async fn update_expense(
 
 pub async fn delete_expense(
     State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
+    crate::authz::require_expense_participant(&state.db, id, user_id).await?;
     let deleted = expense_repo::delete(&state.db, id).await?;
     if deleted {
         Ok(StatusCode::NO_CONTENT)

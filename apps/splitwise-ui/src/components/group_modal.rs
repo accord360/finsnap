@@ -19,19 +19,7 @@ pub fn GroupModal(on_close: EventHandler<()>) -> Element {
             return;
         }
 
-        let user_uuid_str = state.read().current_user_uuid.clone();
-        tracing::info!("group submit: user_uuid_str = {:?}", user_uuid_str);
-
-        let Ok(user_uuid) = user_uuid_str.parse::<uuid::Uuid>() else {
-            tracing::error!("group submit: failed to parse uuid {:?}", user_uuid_str);
-            error.set(Some("No user account found — cannot save group.".into()));
-            return;
-        };
-
-        tracing::info!(
-            "group submit: parsed uuid {:?}, spawning API call",
-            user_uuid
-        );
+        // The server derives the creator from the JWT, so we only send the name.
         let selected_emoji = EMOJIS[*emoji_idx.read()].to_string();
         saving.set(true);
         error.set(None);
@@ -40,7 +28,6 @@ pub fn GroupModal(on_close: EventHandler<()>) -> Element {
             tracing::info!("group API call: POST /groups name={:?}", group_name);
             match crate::api::create_group(&splitwise_shared::group::CreateGroupRequest {
                 name: group_name,
-                created_by: user_uuid,
             })
             .await
             {

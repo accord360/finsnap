@@ -1,9 +1,11 @@
 use crate::{
+    components::page_header::PageHeader,
     models::Expense,
     state::{expense_effect_for_user, payer_names, AppState, ModalState},
     Route,
 };
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon};
 
 #[derive(Clone, PartialEq)]
 enum Filter {
@@ -45,20 +47,23 @@ pub fn Expenses() -> Element {
     };
 
     rsx! {
-        div { class: "p-4 sm:p-6 lg:p-8",
-            div { class: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6 lg:mb-8",
-                div {
-                    h1 { class: "text-2xl font-bold text-gray-900", "Expenses" }
-                    p { class: "text-sm text-gray-400 mt-0.5", "{filtered.len()} expenses" }
-                }
-                Link {
-                    to: Route::NewExpenseRoot {},
-                    class: "w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2",
-                    span { class: "font-bold text-base", "+" }
-                    "Add expense"
+        div { class: "page-shell flex h-full min-h-0 flex-col",
+            PageHeader {
+                div { class: "flex items-center justify-between gap-4",
+                    div {
+                        h1 { class: "text-xl font-bold text-gray-900", "Expenses" }
+                        p { class: "text-xs text-gray-400 mt-0.5", "{filtered.len()} expenses" }
+                    }
+                    Link {
+                        to: Route::NewExpenseRoot {},
+                        class: "flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-colors",
+                        PlusIcon { size: 16 }
+                        "Add"
+                    }
                 }
             }
 
+            div { class: "page-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8",
             // Filter tabs
             div { class: "flex gap-1 mb-5 sm:mb-6 bg-gray-100 p-1 rounded-lg w-full overflow-x-auto sm:w-fit",
                 FilterTab { label: "All", active: *filter.read() == Filter::All, onclick: move |_| filter.set(Filter::All) }
@@ -97,7 +102,7 @@ pub fn Expenses() -> Element {
                                         div { class: "flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:flex-nowrap sm:justify-end sm:gap-4 sm:ml-4",
                                             // Amount column
                                             div { class: "text-right",
-                                                p { class: "text-sm font-semibold text-gray-900", "${expense.amount:.2}" }
+                                                p { class: "text-sm font-semibold text-gray-900", "{crate::money::format(expense.amount)}" }
                                                 p { class: "text-xs text-gray-400", "total" }
                                             }
                                             // Your share column
@@ -105,10 +110,10 @@ pub fn Expenses() -> Element {
                                                 if expense.settled {
                                                     span { class: "text-xs bg-gray-100 text-gray-500 px-2 py-1 rounded-full font-medium", "settled" }
                                                 } else if expense.payments.iter().any(|payment| payment.user_id == current_user_id) {
-                                                    p { class: "text-sm font-semibold text-emerald-600", "+${expense_effect_for_user(expense, current_user_id):.2}" }
+                                                    p { class: "text-sm font-semibold text-emerald-600", "{crate::money::format_signed(expense_effect_for_user(expense, current_user_id))}" }
                                                     p { class: "text-xs text-emerald-500", "you lent" }
                                                 } else {
-                                                    p { class: "text-sm font-semibold text-red-500", "-${expense.your_share:.2}" }
+                                                    p { class: "text-sm font-semibold text-red-500", "{crate::money::format_signed(-expense.your_share)}" }
                                                     p { class: "text-xs text-red-400", "you borrowed" }
                                                 }
                                             }
@@ -145,13 +150,13 @@ pub fn Expenses() -> Element {
                                                             modal.write().edit_expense_id = Some(eid);
                                                             modal.write().show_add_expense = true;
                                                         },
-                                                        "✏️"
+                                                        PencilIcon { size: 16 }
                                                     }
                                                     button {
                                                         class: "p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors",
                                                         title: "Delete",
                                                         onclick: move |_| confirm_delete_id.set(Some(eid)),
-                                                        "🗑️"
+                                                        TrashIcon { size: 16 }
                                                     }
                                                 }
                                             }
@@ -162,6 +167,7 @@ pub fn Expenses() -> Element {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -32,7 +32,6 @@ pub struct GroupResponse {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CreateGroupRequest {
     pub name: String,
-    pub created_by: Uuid,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

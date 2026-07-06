@@ -1,0 +1,64 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradBlue" x1="144" y1="128" x2="280" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1F86FF"/>
+      <stop offset="1" stop-color="#1E5DFF"/>
+    </linearGradient>
+    <linearGradient id="gradTeal" x1="232" y1="128" x2="368" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#20D7C9"/>
+      <stop offset="1" stop-color="#10B8C7"/>
+    </linearGradient>
+    <linearGradient id="gradArrowBlue" x1="98" y1="256" x2="152" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#276CF8"/>
+      <stop offset="1" stop-color="#1E5DFF"/>
+    </linearGradient>
+    <linearGradient id="gradArrowTeal" x1="360" y1="256" x2="414" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#12C7CC"/>
+      <stop offset="1" stop-color="#12B7B7"/>
+    </linearGradient>
+    <filter id="softShadow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#softShadow)">
+    <!-- left person -->
+    <circle cx="90" cy="198" r="22" fill="url(#gradBlue)"/>
+    <path d="M68 246C68 228.327 82.327 214 100 214H80C62.327 214 48 228.327 48 246V258H112V246C112 228.327 97.673 214 80 214H80C97.673 214 112 228.327 112 246" fill="url(#gradBlue)"/>
+
+    <!-- right person -->
+    <circle cx="422" cy="198" r="22" fill="url(#gradTeal)"/>
+    <path d="M400 246C400 228.327 414.327 214 432 214H412C394.327 214 380 228.327 380 246V258H444V246C444 228.327 429.673 214 412 214H412C429.673 214 444 228.327 444 246" fill="url(#gradTeal)"/>
+
+    <!-- arrows -->
+    <path d="M152 256H124" stroke="url(#gradArrowBlue)" stroke-width="12" stroke-linecap="round"/>
+    <path d="M142 242L156 256L142 270" stroke="url(#gradArrowBlue)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <path d="M360 256H388" stroke="url(#gradArrowTeal)" stroke-width="12" stroke-linecap="round"/>
+    <path d="M370 242L356 256L370 270" stroke="url(#gradArrowTeal)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- receipt halves -->
+    <path d="M170 108C170 95.85 179.85 86 192 86H253V116C253 130.359 243.384 142.942 229.544 146.715C217.936 149.879 209 160.132 209 172.884C209 183.742 215.714 193.34 225.811 197.654L244 205.429V360L228 344L212 360L196 344L180 360L170 350V108Z" fill="url(#gradBlue)"/>
+
+    <path d="M342 108C342 95.85 332.15 86 320 86H259V116C259 130.359 268.616 142.942 282.456 146.715C294.064 149.879 303 160.132 303 172.884C303 183.742 296.286 193.34 286.189 197.654L268 205.429V360L284 344L300 360L316 344L332 360L342 350V108Z" fill="url(#gradTeal)"/>
+
+    <!-- white split curve -->
+    <path d="M256 120C256 142 242 148 231 153C214 160.8 202 176.8 202 196C202 218.8 215.4 235.2 235.5 243.6C250.6 250 261 264.4 261 282.2V344" stroke="white" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M256 120C256 142 270 148 281 153C298 160.8 310 176.8 310 196C310 218.8 296.6 235.2 276.5 243.6C261.4 250 251 264.4 251 282.2V344" stroke="white" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- receipt header lines -->
+    <rect x="198" y="118" width="68" height="12" rx="6" fill="#9ED0FF" fill-opacity="0.85"/>
+    <rect x="246" y="118" width="68" height="12" rx="6" fill="#A6F1EB" fill-opacity="0.9"/>
+
+    <!-- receipt text lines -->
+    <rect x="192" y="300" width="44" height="10" rx="5" fill="white" fill-opacity="0.9"/>
+    <rect x="192" y="320" width="44" height="10" rx="5" fill="white" fill-opacity="0.9"/>
+    <rect x="276" y="300" width="44" height="10" rx="5" fill="white" fill-opacity="0.9"/>
+    <rect x="276" y="320" width="44" height="10" rx="5" fill="white" fill-opacity="0.9"/>
+
+    <!-- center badge -->
+    <circle cx="256" cy="262" r="38" fill="white"/>
+    <path d="M256 240V284" stroke="#0D2A7A" stroke-width="6" stroke-linecap="round"/>
+    <path d="M270 248.5C270 242.149 263.732 237 256 237C248.268 237 242 242.149 242 248.5C242 254.851 248.268 260 256 260C263.732 260 270 265.149 270 271.5C270 277.851 263.732 283 256 283C248.268 283 242 277.851 242 271.5" stroke="#0D2A7A" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

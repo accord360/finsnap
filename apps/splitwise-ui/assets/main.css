@@ -20,6 +20,90 @@ a {
     -webkit-tap-highlight-color: transparent;
 }
 
+.app-header {
+    position: relative;
+    top: 0;
+    z-index: 20;
+    flex-shrink: 0;
+    border-bottom: 1px solid #d1fae5;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 1px 2px rgba(6, 78, 59, 0.05);
+    backdrop-filter: blur(12px);
+}
+
+.page-shell {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+}
+
+.page-content {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+    .page-content {
+        padding-bottom: 2rem;
+    }
+}
+
+.bottom-nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    border-top: 1px solid #d1fae5;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.08);
+    backdrop-filter: blur(12px);
+}
+
+.bottom-nav-fab {
+    position: absolute;
+    right: 1rem;
+    top: -3.5rem;
+    display: flex;
+    height: 3rem;
+    width: 3rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: #10b981;
+    color: white;
+    box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.35), 0 4px 6px -4px rgba(16, 185, 129, 0.35);
+    transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.bottom-nav-fab:active {
+    background: #059669;
+    transform: translateY(1px);
+}
+
+.bottom-tab {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 0.75rem;
+    padding: 0.375rem 0.25rem;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.bottom-tab:active,
+.bottom-tab-active {
+    background: #ecfdf5;
+    color: #047857;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -28,3 +112,67 @@ a {
 
 /* Select arrow color fix */
 select { appearance: auto; }
+
+/* ── Dark theme overrides ───────────────────────────────────────────────────
+   The app is authored with light Tailwind utilities. Rather than annotating
+   every element with `dark:` variants, we flip the key surfaces here when the
+   `<html>` element has the `dark` class (toggled by preferences::apply_theme).
+   This is an MVP — good enough for the theme toggle to feel real. */
+.dark body {
+    background: #0f172a;
+}
+.dark .app-header,
+.dark .bottom-nav {
+    border-color: #134e4a;
+    background: rgba(15, 23, 42, 0.94);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+.dark .bottom-nav {
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.28);
+}
+.dark .bottom-tab {
+    color: #94a3b8;
+}
+.dark .bottom-tab:active,
+.dark .bottom-tab-active {
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+}
+.dark ::-webkit-scrollbar-thumb { background: #334155; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* Card / surface backgrounds */
+.dark .bg-white { background-color: #1e293b !important; }
+.dark .bg-gray-50 { background-color: #0f172a !important; }
+.dark .bg-gray-100 { background-color: #1e293b !important; }
+
+/* Primary text */
+.dark .text-gray-900 { color: #f1f5f9 !important; }
+.dark .text-gray-700 { color: #cbd5e1 !important; }
+.dark .text-gray-500 { color: #94a3b8 !important; }
+.dark .text-gray-400 { color: #64748b !important; }
+
+/* Borders */
+.dark .border-gray-100 { border-color: #334155 !important; }
+.dark .border-gray-200 { border-color: #334155 !important; }
+.dark .divide-gray-100 > * + * { border-color: #334155 !important; }
+.dark .divide-gray-50 > * + * { border-color: #1e293b !important; }
+
+/* Sidebar (already dark) — keep readable */
+.dark .bg-gray-900 { background-color: #0b1220 !important; }
+.dark .border-gray-700\/50 { border-color: #1e293b !important; }
+
+/* Inputs */
+.dark input,
+.dark select,
+.dark textarea {
+    background-color: #0f172a;
+    color: #f1f5f9;
+    border-color: #334155;
+}
+.dark input::placeholder { color: #64748b; }
+
+/* Hover surfaces */
+.dark .hover\:bg-gray-50:hover { background-color: #1e293b !important; }
+.dark .hover\:bg-gray-100:hover { background-color: #334155 !important; }
+.dark .hover\:bg-gray-800:hover { background-color: #1e293b !important; }

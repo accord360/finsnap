@@ -122,7 +122,7 @@ pub fn NewExpense(preset_group_id: Option<u32>) -> Element {
     };
 
     rsx! {
-        div { class: "p-4 sm:p-6 lg:p-8",
+        div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8",
             div { class: "mb-6 flex items-center gap-3",
                 Link { to: Route::Expenses {}, class: "rounded-lg px-3 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100", "Back" }
                 div {

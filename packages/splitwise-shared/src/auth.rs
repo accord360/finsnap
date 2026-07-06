@@ -4,13 +4,24 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GoogleAuthRequest {
+    // Web JS SDK path: the browser returns a token directly.
     pub id_token: Option<String>,
     pub access_token: Option<String>,
+    // Native loopback/PKCE path: the app returns an authorization code and the
+    // server exchanges it for tokens (so the client secret stays on the server).
+    pub code: Option<String>,
+    pub code_verifier: Option<String>,
+    pub redirect_uri: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FacebookAuthRequest {
-    pub access_token: String,
+    // Web JS SDK path: the browser returns a user access token directly.
+    pub access_token: Option<String>,
+    // Native loopback path: the app returns an authorization code and the server
+    // exchanges it (with the app secret) for an access token.
+    pub code: Option<String>,
+    pub redirect_uri: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

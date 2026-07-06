@@ -129,11 +129,7 @@ pub struct ActivityItem {
 }
 
 pub fn fmt_amount(amount: f64) -> String {
-    if amount >= 0.0 {
-        format!("+${:.2}", amount)
-    } else {
-        format!("-${:.2}", amount.abs())
-    }
+    crate::money::format_signed(amount)
 }
 
 pub fn amount_color(amount: f64) -> &'static str {

@@ -32,14 +32,25 @@ pub async fn google_login(
     Json(req): Json<GoogleAuthRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
     // 1. Validate token with Google — prefer id_token (stronger: includes aud check),
-    //    fall back to access_token (web PKCE flow may not return an id_token)
+    //    fall back to access_token (web PKCE flow may not return an id_token), or
+    //    exchange an authorization code from the native loopback flow server-side.
     let info = if let Some(ref id_token) = req.id_token {
         google::verify_id_token(id_token, &state.google_client_id).await?
     } else if let Some(ref access_token) = req.access_token {
         google::verify_access_token(access_token).await?
+    } else if let Some(ref code) = req.code {
+        let access_token = google::exchange_code(
+            code,
+            req.code_verifier.as_deref().unwrap_or_default(),
+            req.redirect_uri.as_deref().unwrap_or_default(),
+            &state.google_desktop_client_id,
+            &state.google_desktop_client_secret,
+        )
+        .await?;
+        google::verify_access_token(&access_token).await?
     } else {
         return Err(crate::error::AppError::BadRequest(
-            "provide either id_token or access_token".to_string(),
+            "provide an id_token, access_token, or authorization code".to_string(),
         ));
     };
 
@@ -326,8 +337,24 @@ pub async fn facebook_login(
     State(state): State<Arc<AppState>>,
     Json(req): Json<FacebookAuthRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
-    // 1. Validate the access_token with Meta Graph API
-    let info = facebook::verify_access_token(&req.access_token).await?;
+    // 1. Get a Meta access token (exchange the native code, or use the web one),
+    //    then validate it with the Graph API.
+    let info = if let Some(ref code) = req.code {
+        let access_token = facebook::exchange_code(
+            code,
+            req.redirect_uri.as_deref().unwrap_or_default(),
+            &state.facebook_app_id,
+            &state.facebook_app_secret,
+        )
+        .await?;
+        facebook::verify_access_token(&access_token).await?
+    } else if let Some(ref access_token) = req.access_token {
+        facebook::verify_access_token(access_token).await?
+    } else {
+        return Err(AppError::BadRequest(
+            "provide a facebook access token or authorization code".to_string(),
+        ));
+    };
 
     let avatar = info.picture.as_ref().and_then(|p| p.data.url.clone());
 

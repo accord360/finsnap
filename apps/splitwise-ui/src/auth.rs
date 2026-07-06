@@ -3,9 +3,15 @@
 //! currently keep the session in memory only.
 
 use serde::{Deserialize, Serialize};
+use std::sync::RwLock;
 
 #[cfg(target_arch = "wasm32")]
 const STORAGE_KEY: &str = "splitwise.auth.session";
+
+/// In-memory copy of the current JWT so that plain async API helpers can attach
+/// `Authorization: Bearer` without needing access to the Dioxus context.
+/// Updated whenever the session is set, loaded, or cleared.
+static CURRENT_TOKEN: RwLock<Option<String>> = RwLock::new(None);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuthSession {
@@ -37,21 +43,42 @@ pub struct AuthState {
 impl AuthState {
     /// Load the existing session if the current platform supports persistence.
     pub fn load() -> Self {
-        AuthState {
-            session: load_session(),
+        let session = load_session();
+        if let Some(ref s) = session {
+            set_current_token(&s.token);
         }
+        AuthState { session }
     }
 
     /// Store the session and mark the user as logged in.
     pub fn set(&mut self, session: AuthSession) {
+        set_current_token(&session.token);
         persist_session(&session);
         self.session = Some(session);
     }
 
     /// Log out and remove the persisted session.
     pub fn clear(&mut self) {
+        clear_current_token();
         clear_session();
         self.session = None;
+    }
+}
+
+/// Return the current JWT if a session is active.
+pub fn current_token() -> Option<String> {
+    CURRENT_TOKEN.read().ok()?.clone()
+}
+
+fn set_current_token(token: &str) {
+    if let Ok(mut guard) = CURRENT_TOKEN.write() {
+        *guard = Some(token.to_string());
+    }
+}
+
+fn clear_current_token() {
+    if let Ok(mut guard) = CURRENT_TOKEN.write() {
+        *guard = None;
     }
 }
 

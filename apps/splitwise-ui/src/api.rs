@@ -9,7 +9,9 @@ pub use splitwise_shared::expense::{
 pub use splitwise_shared::group::{
     AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
 };
+pub use splitwise_shared::settlement::CreateSettlementRequest;
 pub use splitwise_shared::user::{CreateUserRequest, User, UserBalances};
+pub use splitwise_shared::settlement::Settlement;
 
 use std::sync::OnceLock;
 
@@ -25,6 +27,16 @@ pub const API_BASE: &str = "http://localhost:3001";
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(reqwest::Client::new)
+}
+
+/// Build an authenticated request for protected endpoints. Attaches
+/// `Authorization: Bearer <jwt>` using the current session token.
+fn auth_request(method: reqwest::Method, url: String) -> reqwest::RequestBuilder {
+    let mut req = client().request(method, url);
+    if let Some(token) = crate::auth::current_token() {
+        req = req.bearer_auth(token);
+    }
+    req
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -80,10 +92,28 @@ pub async fn login(email: &str, password: &str) -> Result<AuthResponse, String> 
     }
 }
 
-pub async fn google_login(access_token: &str) -> Result<AuthResponse, String> {
-    let body = GoogleAuthRequest {
-        id_token: None,
-        access_token: Some(access_token.to_string()),
+pub async fn google_login(auth: crate::oauth::GoogleAuth) -> Result<AuthResponse, String> {
+    let body = match auth {
+        // Web JS SDK: the browser already has the access token.
+        crate::oauth::GoogleAuth::AccessToken(access_token) => GoogleAuthRequest {
+            id_token: None,
+            access_token: Some(access_token),
+            code: None,
+            code_verifier: None,
+            redirect_uri: None,
+        },
+        // Native loopback: send the code for the server to exchange.
+        crate::oauth::GoogleAuth::Code {
+            code,
+            code_verifier,
+            redirect_uri,
+        } => GoogleAuthRequest {
+            id_token: None,
+            access_token: None,
+            code: Some(code),
+            code_verifier: Some(code_verifier),
+            redirect_uri: Some(redirect_uri),
+        },
     };
     let resp = client()
         .post(format!("{API_BASE}/auth/google"))
@@ -138,9 +168,20 @@ pub async fn confirm_password_setup(
     }
 }
 
-pub async fn facebook_login(access_token: &str) -> Result<AuthResponse, String> {
-    let body = FacebookAuthRequest {
-        access_token: access_token.to_string(),
+pub async fn facebook_login(auth: crate::oauth::FacebookAuth) -> Result<AuthResponse, String> {
+    let body = match auth {
+        // Web JS SDK: the browser already has the access token.
+        crate::oauth::FacebookAuth::AccessToken(access_token) => FacebookAuthRequest {
+            access_token: Some(access_token),
+            code: None,
+            redirect_uri: None,
+        },
+        // Native loopback: send the code for the server to exchange.
+        crate::oauth::FacebookAuth::Code { code, redirect_uri } => FacebookAuthRequest {
+            access_token: None,
+            code: Some(code),
+            redirect_uri: Some(redirect_uri),
+        },
     };
     let resp = client()
         .post(format!("{API_BASE}/auth/facebook"))
@@ -155,9 +196,10 @@ pub async fn facebook_login(access_token: &str) -> Result<AuthResponse, String> 
     }
 }
 
+// ── Protected API ─────────────────────────────────────────────────────────────
+
 pub async fn fetch_users() -> Result<Vec<User>, String> {
-    let resp = client()
-        .get(format!("{API_BASE}/users"))
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/users"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -170,8 +212,7 @@ pub async fn create_user(name: &str, email: &str) -> Result<User, String> {
         name: name.to_string(),
         email: email.to_string(),
     };
-    let resp = client()
-        .post(format!("{API_BASE}/users"))
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/users"))
         .json(&body)
         .send()
         .await
@@ -179,13 +220,12 @@ pub async fn create_user(name: &str, email: &str) -> Result<User, String> {
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(auth_error(resp).await)
+        Err(api_error(resp).await)
     }
 }
 
 pub async fn fetch_expenses() -> Result<Vec<Expense>, String> {
-    let resp = client()
-        .get(format!("{API_BASE}/expenses"))
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/expenses"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -194,30 +234,31 @@ pub async fn fetch_expenses() -> Result<Vec<Expense>, String> {
 }
 
 pub async fn fetch_expense(id: &str) -> Result<ExpenseResponse, String> {
-    let resp = client()
-        .get(format!("{API_BASE}/expenses/{id}"))
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/expenses/{id}"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
-pub async fn fetch_balances(user_id: &str) -> Result<UserBalances, String> {
-    let resp = client()
-        .get(format!("{API_BASE}/balances/{user_id}"))
+pub async fn fetch_balances() -> Result<UserBalances, String> {
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/balances"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    resp.json().await.map_err(|e| e.to_string())
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
 }
 
 pub async fn fetch_groups() -> Result<Vec<GroupResponse>, String> {
-    let resp = client()
-        .get(format!("{API_BASE}/groups"))
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/groups"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -226,8 +267,7 @@ pub async fn fetch_groups() -> Result<Vec<GroupResponse>, String> {
 }
 
 pub async fn create_expense(body: &CreateExpenseRequest) -> Result<ExpenseResponse, String> {
-    let resp = client()
-        .post(format!("{API_BASE}/expenses"))
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/expenses"))
         .json(body)
         .send()
         .await
@@ -235,13 +275,12 @@ pub async fn create_expense(body: &CreateExpenseRequest) -> Result<ExpenseRespon
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
 pub async fn create_group(body: &CreateGroupRequest) -> Result<GroupResponse, String> {
-    let resp = client()
-        .post(format!("{API_BASE}/groups"))
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/groups"))
         .json(body)
         .send()
         .await
@@ -249,7 +288,7 @@ pub async fn create_group(body: &CreateGroupRequest) -> Result<GroupResponse, St
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
@@ -257,8 +296,7 @@ pub async fn update_expense(
     id: &str,
     body: &UpdateExpenseRequest,
 ) -> Result<ExpenseResponse, String> {
-    let resp = client()
-        .put(format!("{API_BASE}/expenses/{id}"))
+    let resp = auth_request(reqwest::Method::PUT, format!("{API_BASE}/expenses/{id}"))
         .json(body)
         .send()
         .await
@@ -266,26 +304,24 @@ pub async fn update_expense(
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
 pub async fn delete_expense(id: &str) -> Result<(), String> {
-    let resp = client()
-        .delete(format!("{API_BASE}/expenses/{id}"))
+    let resp = auth_request(reqwest::Method::DELETE, format!("{API_BASE}/expenses/{id}"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if resp.status().is_success() {
         Ok(())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
 pub async fn update_group(id: &str, body: &UpdateGroupRequest) -> Result<GroupResponse, String> {
-    let resp = client()
-        .put(format!("{API_BASE}/groups/{id}"))
+    let resp = auth_request(reqwest::Method::PUT, format!("{API_BASE}/groups/{id}"))
         .json(body)
         .send()
         .await
@@ -293,13 +329,55 @@ pub async fn update_group(id: &str, body: &UpdateGroupRequest) -> Result<GroupRe
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
 pub async fn add_group_member(id: &str, body: &AddMemberRequest) -> Result<GroupResponse, String> {
-    let resp = client()
-        .post(format!("{API_BASE}/groups/{id}/members"))
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/groups/{id}/members"),
+    )
+    .json(body)
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn remove_group_member(id: &str, user_id: &str) -> Result<(), String> {
+    let resp = auth_request(
+        reqwest::Method::DELETE,
+        format!("{API_BASE}/groups/{id}/members/{user_id}"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn delete_group(id: &str) -> Result<(), String> {
+    let resp = auth_request(reqwest::Method::DELETE, format!("{API_BASE}/groups/{id}"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn create_settlement(body: &CreateSettlementRequest) -> Result<Settlement, String> {
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/settlements"))
         .json(body)
         .send()
         .await
@@ -307,32 +385,27 @@ pub async fn add_group_member(id: &str, body: &AddMemberRequest) -> Result<Group
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {
-        Err(format!("HTTP {}", resp.status()))
+        Err(api_error(resp).await)
     }
 }
 
-pub async fn remove_group_member(id: &str, user_id: &str) -> Result<(), String> {
-    let resp = client()
-        .delete(format!("{API_BASE}/groups/{id}/members/{user_id}"))
+pub async fn list_settlements() -> Result<Vec<Settlement>, String> {
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/settlements"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    if resp.status().is_success() {
-        Ok(())
-    } else {
-        Err(format!("HTTP {}", resp.status()))
-    }
+    let list: ListResponse<Settlement> = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(list.data)
 }
 
-pub async fn delete_group(id: &str) -> Result<(), String> {
-    let resp = client()
-        .delete(format!("{API_BASE}/groups/{id}"))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if resp.status().is_success() {
-        Ok(())
-    } else {
-        Err(format!("HTTP {}", resp.status()))
+async fn api_error(resp: reqwest::Response) -> String {
+    let status = resp.status();
+    match resp.json::<serde_json::Value>().await {
+        Ok(v) => v
+            .get("error")
+            .and_then(|e| e.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("request failed (HTTP {status})")),
+        Err(_) => format!("request failed (HTTP {status})"),
     }
 }

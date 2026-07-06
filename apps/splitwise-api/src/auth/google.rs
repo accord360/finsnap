@@ -54,6 +54,64 @@ pub async fn verify_id_token(id_token: &str, client_id: &str) -> AppResult<Googl
     })
 }
 
+// ── code path: exchange an authorization code for tokens ──────────────────────
+//
+// Used by the native loopback/PKCE flow: the app captures the `code` on a
+// 127.0.0.1 redirect and sends it here, so the client secret never leaves the
+// server. We swap the code for an access token, which the caller then runs
+// through `verify_access_token` (userinfo) — the token is trustworthy because it
+// came straight from Google's token endpoint in exchange for our client creds.
+
+#[derive(Debug, Deserialize)]
+struct GoogleTokenResponse {
+    access_token: String,
+}
+
+pub async fn exchange_code(
+    code: &str,
+    code_verifier: &str,
+    redirect_uri: &str,
+    client_id: &str,
+    client_secret: &str,
+) -> AppResult<String> {
+    if client_id.is_empty() || client_secret.is_empty() {
+        return Err(AppError::BadRequest(
+            "google desktop client is not configured on the server".to_string(),
+        ));
+    }
+
+    let params = [
+        ("client_id", client_id),
+        ("client_secret", client_secret),
+        ("code", code),
+        ("code_verifier", code_verifier),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", redirect_uri),
+    ];
+
+    let response = reqwest::Client::new()
+        .post("https://oauth2.googleapis.com/token")
+        .form(&params)
+        .send()
+        .await
+        .map_err(|e| AppError::Unauthorized(format!("google token exchange failed: {e}")))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let detail = response.text().await.unwrap_or_default();
+        return Err(AppError::Unauthorized(format!(
+            "google token exchange failed ({status}): {detail}"
+        )));
+    }
+
+    let token = response
+        .json::<GoogleTokenResponse>()
+        .await
+        .map_err(|e| AppError::Unauthorized(format!("invalid google token response: {e}")))?;
+
+    Ok(token.access_token)
+}
+
 // ── access_token path: userinfo endpoint ──────────────────────────────────────
 
 #[derive(Debug, Deserialize)]

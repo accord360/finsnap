@@ -1,0 +1,32 @@
+[package]
+name = "splitwise-ui"
+version = "0.1.0"
+authors = ["Akshay Priyadarshi <akshayp1904@outlook.com>"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+splitwise-shared = { path = "../../packages/splitwise-shared" }
+# `logger` gives us dioxus::logger::init — one cross-platform logging setup
+# (browser console on web, stdout on native), no platform-specific code.
+dioxus = { version = "0.7.1", features = ["router", "logger"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Cross-platform HTTP client: uses the browser fetch API on wasm and
+# hyper/tokio on native, so the same api.rs works on web, desktop and mobile.
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+uuid = { version = "1", features = ["serde"] }
+tracing = "0.1"
+
+# getrandom must opt-in to JS APIs on wasm32-unknown-unknown
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+web-sys = { version = "0.3", features = ["Storage", "Window"] }
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]

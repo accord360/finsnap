@@ -1,0 +1,3 @@
+[workspace]
+members = ["apps/splitwise-api", "apps/splitwise-ui", "packages/splitwise-shared"]
+resolver = "3"

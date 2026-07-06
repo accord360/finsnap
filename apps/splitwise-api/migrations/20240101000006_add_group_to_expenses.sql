@@ -1,0 +1,2 @@
+ALTER TABLE expenses
+    ADD COLUMN group_id UUID REFERENCES groups(id) ON DELETE SET NULL;

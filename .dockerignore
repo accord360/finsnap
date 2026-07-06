@@ -1,0 +1,6 @@
+target
+.git
+.agents
+.codex
+**/.DS_Store
+**/node_modules

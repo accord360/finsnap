@@ -45,6 +45,9 @@ thiserror = "2"
 # Password hashing for email/password auth
 bcrypt = "0.15"
 
+# Async SMTP client for sending OTP / verification emails
+mail-send = "0.5"
+
 # Structured logging + OpenTelemetry tracing
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

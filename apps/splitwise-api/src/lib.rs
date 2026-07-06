@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod authz;
 pub mod dto;
+pub mod email;
 pub mod error;
 pub mod handlers;
 pub mod models;
@@ -18,4 +19,6 @@ pub struct AppState {
     pub google_desktop_client_secret: String,
     pub facebook_app_id: String,
     pub facebook_app_secret: String,
+    /// SMTP sender for verification emails. `None` in dev (codes are logged).
+    pub smtp: Option<email::SmtpConfig>,
 }

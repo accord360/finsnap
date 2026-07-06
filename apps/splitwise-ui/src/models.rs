@@ -3,6 +3,7 @@ pub struct User {
     pub id: u32,
     pub uuid: String,
     pub name: String,
+    pub email: Option<String>,
     pub initials: String,
     pub color: String,
 }

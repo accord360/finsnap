@@ -16,6 +16,9 @@ pub enum AppError {
     #[error("forbidden: {0}")]
     Forbidden(String),
 
+    #[error("internal error: {0}")]
+    Internal(String),
+
     // #[from] auto-generates `impl From<sqlx::Error> for AppError`
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -28,6 +31,13 @@ impl IntoResponse for AppError {
             AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone()),
             AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg.clone()),
             AppError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg.clone()),
+            AppError::Internal(detail) => {
+                tracing::error!("internal error: {detail}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal server error".to_string(),
+                )
+            }
             AppError::Database(e) => {
                 tracing::error!("database error: {e}");
                 (

@@ -31,6 +31,7 @@ struct MoneyRow {
 #[component]
 pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) -> Element {
     let state = use_context::<Signal<AppState>>();
+    let current_user_id = state.read().current_user.id;
     let edit_expense =
         edit_expense_id.and_then(|id| state.read().expenses.iter().find(|e| e.id == id).cloned());
     if edit_expense_id.is_some() && edit_expense.is_none() {
@@ -78,6 +79,31 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
         SplitMode::Equal
     };
 
+    // Snapshots of the initial field values, used to disable "Save changes"
+    // while the edit form is untouched.
+    let initial_description_cmp = initial_description.clone();
+    let initial_amount_cmp = initial_amount.clone();
+    let initial_payers = {
+        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
+        match edit_expense
+            .as_ref()
+            .filter(|expense| !expense.payments.is_empty())
+        {
+            Some(expense) => rows_from_users_with_amounts(&users, &expense.payments),
+            None => rows_from_users(&users, true),
+        }
+    };
+    let initial_splits = {
+        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
+        match edit_expense
+            .as_ref()
+            .filter(|expense| !expense.splits.is_empty())
+        {
+            Some(expense) => rows_from_users_with_amounts(&users, &expense.splits),
+            None => rows_from_users(&users, true),
+        }
+    };
+
     let mut description = use_signal(move || initial_description.clone());
     let mut amount = use_signal(move || initial_amount.clone());
     let mut category_idx = use_signal(move || initial_category_idx);
@@ -85,32 +111,29 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
     let mut payer_mode = use_signal(move || initial_payer_mode);
     let mut split_mode = use_signal(move || initial_split_mode);
     let mut selected_payer_id = use_signal(move || initial_payer_id);
-    let edit_for_payers = edit_expense.clone();
-    let mut payers = use_signal(move || {
-        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
-        if let Some(expense) = edit_for_payers
-            .as_ref()
-            .filter(|expense| !expense.payments.is_empty())
-        {
-            rows_from_users_with_amounts(&users, &expense.payments)
-        } else {
-            rows_from_users(&users, true)
-        }
+    let mut payers = use_signal({
+        let initial = initial_payers.clone();
+        move || initial.clone()
     });
-    let edit_for_splits = edit_expense.clone();
-    let mut splits = use_signal(move || {
-        let users = expense_users(&state.read().users, &state.read().groups, initial_group_id);
-        if let Some(expense) = edit_for_splits
-            .as_ref()
-            .filter(|expense| !expense.splits.is_empty())
-        {
-            rows_from_users_with_amounts(&users, &expense.splits)
-        } else {
-            rows_from_users(&users, true)
-        }
+    let mut splits = use_signal({
+        let initial = initial_splits.clone();
+        move || initial.clone()
     });
     let mut error = use_signal(|| Option::<String>::None);
     let saving = use_signal(|| false);
+
+    // Whether the edit form differs from the expense it was opened with. Create
+    // mode is always dirty so the button stays enabled.
+    let is_dirty = !is_edit
+        || description() != initial_description_cmp
+        || amount() != initial_amount_cmp
+        || category_idx() != initial_category_idx
+        || group_id() != initial_group_id
+        || payer_mode() != initial_payer_mode
+        || split_mode() != initial_split_mode
+        || selected_payer_id() != initial_payer_id
+        || *payers.read() != initial_payers
+        || *splits.read() != initial_splits;
 
     let categories = ExpenseCategory::all();
     let groups = state.read().groups.clone();
@@ -212,7 +235,7 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
     };
 
     rsx! {
-        div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8",
+        div { class: "page-content h-full overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8",
             div { class: "mb-6 flex items-center gap-3",
                 Link { to: Route::Activity {}, class: "rounded-lg px-3 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100", "Back" }
                 div {
@@ -221,8 +244,8 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                 }
             }
 
-            div { class: "grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]",
-                div { class: "space-y-4",
+            div { class: "grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]",
+                div { class: "min-w-0 space-y-4",
                     section { class: "{theme::CARD} p-4 sm:p-5",
                         h2 { class: "mb-4 font-semibold text-gray-900", "Details" }
                         div { class: "space-y-4",
@@ -322,12 +345,12 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                                         key: "{row.user.id}",
                                         value: "{row.user.id}",
                                         selected: selected_payer_id() == row.user.id,
-                                        "{row.user.name}"
+                                        if row.user.id == current_user_id { "You" } else { "{row.user.name}" }
                                     }
                                 }
                             }
                         } else {
-                            MoneyRows { rows: payers, mode: payer_mode_to_split(payer_mode()), saving: saving() }
+                            MoneyRows { rows: payers, mode: payer_mode_to_split(payer_mode()), saving: saving(), current_user_id }
                         }
 
                         p { class: "mt-3 text-xs text-gray-400", "Need another person here? Add them from Friends first." }
@@ -343,7 +366,7 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                             }
                         }
 
-                        MoneyRows { rows: splits, mode: split_mode(), saving: saving() }
+                        MoneyRows { rows: splits, mode: split_mode(), saving: saving(), current_user_id }
 
                         if group_id().is_some() {
                             p { class: "mt-3 text-xs text-gray-400", "Only members of this group can be selected for this expense." }
@@ -353,10 +376,10 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                     }
                 }
 
-                aside { class: "{theme::CARD} h-fit p-4 sm:p-5 xl:sticky xl:top-6",
+                aside { class: "{theme::CARD} h-fit min-w-0 p-4 sm:p-5 xl:sticky xl:top-6",
                     h2 { class: "font-semibold text-gray-900", "Review" }
                     div { class: "mt-4 space-y-3 text-sm",
-                        ReviewLine { label: "Total", value: format!("${:.2}", parse_money(&amount())) }
+                        ReviewLine { label: "Total", value: crate::money::format(parse_money(&amount())) }
                         ReviewLine { label: "Payers", value: payer_summary(payer_mode(), selected_payer_id(), &payers.read(), parse_money(&amount())) }
                         ReviewLine { label: "Split", value: split_summary(split_mode(), &splits.read(), parse_money(&amount())) }
                     }
@@ -365,7 +388,7 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                     }
                     button {
                         class: "{theme::BTN_PRIMARY} mt-5 w-full min-h-11 py-2.5 text-sm",
-                        disabled: saving(),
+                        disabled: saving() || !is_dirty,
                         onclick: submit,
                         if saving() {
                             "Saving..."
@@ -382,9 +405,14 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
 }
 
 #[component]
-fn MoneyRows(rows: Signal<Vec<MoneyRow>>, mode: SplitMode, saving: bool) -> Element {
+fn MoneyRows(
+    rows: Signal<Vec<MoneyRow>>,
+    mode: SplitMode,
+    saving: bool,
+    current_user_id: u32,
+) -> Element {
     rsx! {
-        div { class: "divide-y divide-gray-100 rounded-lg border border-gray-100",
+        div { class: "rounded-lg border border-gray-100",
             for (idx, row) in rows.read().iter().enumerate() {
                 div { key: "{row.user.id}", class: "flex items-center gap-3 px-3 py-3",
                     input {
@@ -399,7 +427,9 @@ fn MoneyRows(rows: Signal<Vec<MoneyRow>>, mode: SplitMode, saving: bool) -> Elem
                         "{row.user.initials}"
                     }
                     div { class: "min-w-0 flex-1",
-                        p { class: "truncate text-sm font-medium text-gray-900", "{row.user.name}" }
+                        p { class: "truncate text-sm font-medium text-gray-900",
+                            if row.user.id == current_user_id { "You" } else { "{row.user.name}" }
+                        }
                     }
                     if mode == SplitMode::Amount {
                         input {

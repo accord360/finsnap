@@ -78,7 +78,7 @@ pub fn Expenses() -> Element {
                         p { class: "text-gray-500 font-medium", "No expenses" }
                     }
                 } else {
-                    div { class: "divide-y divide-gray-50",
+                    div {
                         for expense in filtered.iter() {
                             {
                                 let eid = expense.id;
@@ -94,7 +94,7 @@ pub fn Expenses() -> Element {
                                             div { class: "min-w-0",
                                                 p { class: "font-medium text-gray-900 truncate", "{expense.description}" }
                                                 p { class: "text-xs text-gray-400 mt-0.5",
-                                                    "{payer_names(expense, &users)} paid · {expense.date} · {get_group_name(expense.group_id)}"
+                                                    "{payer_names(expense, &users, current_user_id)} paid · {expense.date} · {get_group_name(expense.group_id)}"
                                                 }
                                             }
                                         }
@@ -123,14 +123,29 @@ pub fn Expenses() -> Element {
                                                     button {
                                                         class: "text-xs font-semibold text-red-500 hover:text-red-700 px-2 py-1 rounded bg-red-50 hover:bg-red-100",
                                                         onclick: move |_| {
-                                                            state.write().delete_expense(eid);
-                                                            confirm_delete_id.set(None);
                                                             let euuid2 = euuid.clone();
-                                                            if !euuid2.is_empty() {
-                                                                spawn(async move {
-                                                                    let _ = crate::api::delete_expense(&euuid2).await;
-                                                                });
+                                                            if euuid2.is_empty() {
+                                                                state.write().delete_expense(eid);
+                                                                confirm_delete_id.set(None);
+                                                                return;
                                                             }
+                                                            // Delete server-side first: removing the
+                                                            // expense locally unmounts this row and would
+                                                            // cancel the request mid-flight.
+                                                            spawn(async move {
+                                                                let mut state = state;
+                                                                let mut confirm_delete_id = confirm_delete_id;
+                                                                match crate::api::delete_expense(&euuid2).await {
+                                                                    Ok(_) => {
+                                                                        state.write().delete_expense(eid);
+                                                                        confirm_delete_id.set(None);
+                                                                    }
+                                                                    Err(err) => {
+                                                                        tracing::error!("failed to delete expense: {err}");
+                                                                        confirm_delete_id.set(None);
+                                                                    }
+                                                                }
+                                                            });
                                                         },
                                                         "Yes"
                                                     }

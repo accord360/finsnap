@@ -22,6 +22,10 @@ async fn main() {
         std::env::var("GOOGLE_DESKTOP_CLIENT_SECRET").unwrap_or_default();
     let facebook_app_id = std::env::var("FACEBOOK_APP_ID").unwrap_or_default();
     let facebook_app_secret = std::env::var("FACEBOOK_APP_SECRET").unwrap_or_default();
+    let smtp = splitwise_api::email::SmtpConfig::from_env();
+    if smtp.is_none() {
+        tracing::warn!("SMTP not configured; verification codes will be logged, not emailed");
+    }
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -44,6 +48,7 @@ async fn main() {
         google_desktop_client_secret,
         facebook_app_id,
         facebook_app_secret,
+        smtp,
     });
 
     let addr = format!("{host}:{port}");

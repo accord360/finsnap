@@ -1,5 +1,4 @@
 use crate::{
-    api,
     state::{expense_effect_for_user, payer_names, AppState, NON_GROUP_EXPENSES_GROUP_ID},
     Route,
 };
@@ -11,10 +10,6 @@ pub fn GroupDetail(id: u32) -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut confirm_delete_expense = use_signal(|| Option::<u32>::None);
     let mut confirm_delete_group = use_signal(|| false);
-    let mut show_add_member = use_signal(|| false);
-    let mut selected_member_id = use_signal(|| Option::<u32>::None);
-    let mut member_error = use_signal(|| Option::<String>::None);
-    let mut member_saving = use_signal(|| false);
 
     let group = state.read().get_group(id);
     let Some(group) = group else {
@@ -23,27 +18,9 @@ pub fn GroupDetail(id: u32) -> Element {
     let is_synthetic_group = id == NON_GROUP_EXPENSES_GROUP_ID;
     let expenses = state.read().group_expenses(id);
     let users = state.read().users.clone();
-    let members: Vec<_> = users
-        .iter()
-        .filter(|user| group.member_ids.contains(&user.id))
-        .cloned()
-        .collect();
-    let available_members: Vec<_> = users
-        .iter()
-        .filter(|user| !group.member_ids.contains(&user.id))
-        .cloned()
-        .collect();
     let current_user_id = state.read().current_user.id;
 
     let guuid = group.uuid.clone();
-    let selected_member = selected_member_id()
-        .and_then(|user_id| {
-            available_members
-                .iter()
-                .find(|user| user.id == user_id)
-                .cloned()
-        })
-        .or_else(|| available_members.first().cloned());
 
     rsx! {
         div { class: "page-content h-full overflow-y-auto p-4 sm:p-6 lg:p-8",
@@ -66,20 +43,20 @@ pub fn GroupDetail(id: u32) -> Element {
                     }
                 }
                 div { class: "flex flex-col gap-3 sm:flex-row sm:items-center lg:justify-end",
-                    if group.your_balance > 0.0 {
+                    if crate::money::is_settled(group.your_balance) {
+                        div { class: "bg-gray-100 rounded-xl px-4 py-3 text-center",
+                            p { class: "text-xs text-gray-500 font-medium", "all settled" }
+                            p { class: "text-xl font-bold text-gray-400", "{crate::money::format(0.0)}" }
+                        }
+                    } else if group.your_balance > 0.0 {
                         div { class: "bg-emerald-50 rounded-xl px-4 py-3 text-center",
                             p { class: "text-xs text-emerald-600 font-medium", "you are owed" }
                             p { class: "text-xl font-bold text-emerald-600", "{crate::money::format(group.your_balance)}" }
                         }
-                    } else if group.your_balance < 0.0 {
+                    } else {
                         div { class: "bg-red-50 rounded-xl px-4 py-3 text-center",
                             p { class: "text-xs text-red-500 font-medium", "you owe" }
                             p { class: "text-xl font-bold text-red-500", "{crate::money::format((-group.your_balance).abs())}" }
-                        }
-                    } else {
-                        div { class: "bg-gray-100 rounded-xl px-4 py-3 text-center",
-                            p { class: "text-xs text-gray-500 font-medium", "all settled" }
-                            p { class: "text-xl font-bold text-gray-400", "$0.00" }
                         }
                     }
                     Link {
@@ -87,12 +64,17 @@ pub fn GroupDetail(id: u32) -> Element {
                         class: "w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition-colors",
                         "+ Add expense"
                     }
-                    // Delete group button
                     if !is_synthetic_group {
                         button {
                             class: "w-full sm:w-auto text-sm font-medium text-gray-500 hover:text-red-500 px-3 py-2.5 rounded-lg hover:bg-red-50 transition-colors",
                             onclick: move |_| confirm_delete_group.set(true),
                             "Delete group"
+                        }
+                        Link {
+                            to: Route::EditGroup { id },
+                            class: "flex-shrink-0 self-end sm:self-auto p-2.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
+                            title: "Edit group",
+                            PencilIcon { size: 20 }
                         }
                     }
                 }
@@ -112,14 +94,29 @@ pub fn GroupDetail(id: u32) -> Element {
                                 button {
                                     class: "flex-1 sm:flex-none text-sm font-semibold text-white bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg",
                                     onclick: move |_| {
-                                        state.write().delete_group(id);
                                         let guuid2 = guuid_for_delete.clone();
-                                        if !guuid2.is_empty() {
-                                            spawn(async move {
-                                                let _ = crate::api::delete_group(&guuid2).await;
-                                            });
+                                        // Local-only group (never synced): remove it and leave.
+                                        if guuid2.is_empty() {
+                                            state.write().delete_group(id);
+                                            navigator().push(Route::Groups {});
+                                            return;
                                         }
-                                        // Navigate back to groups is handled by the group being gone
+                                        // Delete server-side first, then drop it locally and
+                                        // navigate away. Removing it before the request lands
+                                        // would leave the page on a "not found" state while the
+                                        // delete is still in flight.
+                                        spawn(async move {
+                                            let mut state = state;
+                                            match crate::api::delete_group(&guuid2).await {
+                                                Ok(_) => {
+                                                    state.write().delete_group(id);
+                                                    navigator().push(Route::Groups {});
+                                                }
+                                                Err(err) => {
+                                                    tracing::error!("failed to delete group: {err}");
+                                                }
+                                            }
+                                        });
                                     },
                                     "Delete"
                                 }
@@ -132,148 +129,6 @@ pub fn GroupDetail(id: u32) -> Element {
                         }
                     }
                 }
-            }
-
-            if !is_synthetic_group {
-            section { class: "surface-card mb-6",
-                div { class: "surface-section flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
-                    div {
-                        h2 { class: "font-semibold text-gray-900", "Members ({members.len()})" }
-                        p { class: "mt-0.5 text-xs text-gray-400", "Only these people can be selected for group expenses" }
-                    }
-                    button {
-                        class: "rounded-lg bg-emerald-500 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50",
-                        disabled: available_members.is_empty() || member_saving(),
-                        onclick: move |_| {
-                            member_error.set(None);
-                            show_add_member.set(true);
-                            if selected_member_id().is_none() {
-                                if let Some(user) = available_members.first() {
-                                    selected_member_id.set(Some(user.id));
-                                }
-                            }
-                        },
-                        "Add member"
-                    }
-                }
-
-                div { class: "surface-list",
-                    for member in members.iter() {
-                        {
-                            let member_id = member.id;
-                            let member_uuid = member.uuid.clone();
-                            let is_current_user = member_id == current_user_id;
-                            let can_remove = !is_current_user && group.member_ids.len() > 1;
-                            let guuid_for_remove = guuid.clone();
-                            rsx! {
-                                div { key: "{member.id}", class: "flex items-center justify-between gap-3 px-4 py-3 sm:px-5",
-                                    div { class: "flex min-w-0 items-center gap-3",
-                                        div {
-                                            class: "flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
-                                            style: "background-color: {member.color}",
-                                            "{member.initials}"
-                                        }
-                                        div { class: "min-w-0",
-                                            p { class: "truncate text-sm font-semibold text-gray-900", "{member.name}" }
-                                            if is_current_user {
-                                                p { class: "text-xs text-gray-400", "You" }
-                                            }
-                                        }
-                                    }
-                                    if can_remove {
-                                        button {
-                                            class: "rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-500 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-50",
-                                            disabled: member_saving(),
-                                            onclick: move |_| {
-                                                member_saving.set(true);
-                                                member_error.set(None);
-                                                state.write().remove_group_member(id, member_id);
-                                                let guuid = guuid_for_remove.clone();
-                                                let user_uuid = member_uuid.clone();
-                                                spawn(async move {
-                                                    match api::remove_group_member(&guuid, &user_uuid).await {
-                                                        Ok(()) => member_saving.set(false),
-                                                        Err(msg) => {
-                                                            state.write().add_group_member(id, member_id);
-                                                            member_error.set(Some(msg));
-                                                            member_saving.set(false);
-                                                        }
-                                                    }
-                                                });
-                                            },
-                                            "Remove"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if *show_add_member.read() {
-                    div { class: "surface-section bg-gray-50 px-4 py-4 sm:px-5",
-                        div { class: "flex flex-col gap-3 sm:flex-row sm:items-center",
-                            select {
-                                class: "min-h-11 flex-1 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-400",
-                                disabled: member_saving(),
-                                onchange: move |e| selected_member_id.set(e.value().parse::<u32>().ok()),
-                                for user in available_members.iter() {
-                                    option {
-                                        key: "{user.id}",
-                                        value: "{user.id}",
-                                        selected: selected_member.as_ref().map(|selected| selected.id) == Some(user.id),
-                                        "{user.name}"
-                                    }
-                                }
-                            }
-                            button {
-                                class: "rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50",
-                                disabled: member_saving() || selected_member.is_none(),
-                                onclick: move |_| {
-                                    let Some(user) = selected_member.clone() else {
-                                        return;
-                                    };
-                                    let Ok(user_uuid) = user.uuid.parse::<uuid::Uuid>() else {
-                                        member_error.set(Some("Selected user is missing a saved id.".to_string()));
-                                        return;
-                                    };
-                                    member_saving.set(true);
-                                    member_error.set(None);
-                                    state.write().add_group_member(id, user.id);
-                                    show_add_member.set(false);
-                                    let guuid = guuid.clone();
-                                    spawn(async move {
-                                        match api::add_group_member(
-                                            &guuid,
-                                            &api::AddMemberRequest { user_id: user_uuid },
-                                        )
-                                        .await
-                                        {
-                                            Ok(_) => member_saving.set(false),
-                                            Err(msg) => {
-                                                state.write().remove_group_member(id, user.id);
-                                                member_error.set(Some(msg));
-                                                member_saving.set(false);
-                                            }
-                                        }
-                                    });
-                                },
-                                if member_saving() { "Adding..." } else { "Add" }
-                            }
-                            button {
-                                class: "rounded-lg px-3 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-100",
-                                disabled: member_saving(),
-                                onclick: move |_| show_add_member.set(false),
-                                "Cancel"
-                            }
-                        }
-                    }
-                }
-
-                if let Some(msg) = member_error.read().as_ref() {
-                    p { class: "border-t border-red-100 bg-red-50 px-5 py-3 text-sm text-red-600", "{msg}" }
-                }
-            }
             }
 
             // Expenses
@@ -304,7 +159,7 @@ pub fn GroupDetail(id: u32) -> Element {
                                             div { class: "min-w-0",
                                                 p { class: "font-medium text-gray-900 text-sm truncate", "{expense.description}" }
                                                 p { class: "text-xs text-gray-400 mt-0.5",
-                                                    "{payer_names(expense, &users)} paid · {expense.date}"
+                                                    "{payer_names(expense, &users, current_user_id)} paid · {expense.date}"
                                                 }
                                             }
                                         }
@@ -325,14 +180,29 @@ pub fn GroupDetail(id: u32) -> Element {
                                                     button {
                                                         class: "text-xs font-semibold text-red-500 hover:text-red-700 px-2 py-1 rounded bg-red-50",
                                                         onclick: move |_| {
-                                                            state.write().delete_expense(eid);
-                                                            confirm_delete_expense.set(None);
                                                             let euuid2 = euuid.clone();
-                                                            if !euuid2.is_empty() {
-                                                                spawn(async move {
-                                                                    let _ = crate::api::delete_expense(&euuid2).await;
-                                                                });
+                                                            if euuid2.is_empty() {
+                                                                state.write().delete_expense(eid);
+                                                                confirm_delete_expense.set(None);
+                                                                return;
                                                             }
+                                                            // Delete server-side first: removing the
+                                                            // expense locally unmounts this row and would
+                                                            // cancel the request mid-flight.
+                                                            spawn(async move {
+                                                                let mut state = state;
+                                                                let mut confirm_delete_expense = confirm_delete_expense;
+                                                                match crate::api::delete_expense(&euuid2).await {
+                                                                    Ok(_) => {
+                                                                        state.write().delete_expense(eid);
+                                                                        confirm_delete_expense.set(None);
+                                                                    }
+                                                                    Err(err) => {
+                                                                        tracing::error!("failed to delete expense: {err}");
+                                                                        confirm_delete_expense.set(None);
+                                                                    }
+                                                                }
+                                                            });
                                                         },
                                                         "Yes"
                                                     }

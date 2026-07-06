@@ -54,6 +54,47 @@ pub struct ConfirmPasswordSetupRequest {
     pub password: String,
 }
 
+/// Reset an existing password. Unlike password-setup, these run for the
+/// logged-in user and work whether or not a password is already set. `start`
+/// emails an OTP to the caller's own account; `confirm` verifies it and stores
+/// the new password. Both are protected routes, so no email field is needed —
+/// the server uses the authenticated caller's email.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StartPasswordResetResponse {
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfirmPasswordResetRequest {
+    pub otp: String,
+    pub password: String,
+}
+
+/// Update the logged-in user's display name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateNameRequest {
+    pub name: String,
+}
+
+/// Change email is verified: `start` emails an OTP to the *new* address, and
+/// `confirm` applies the change only when that OTP is presented — so a user must
+/// prove control of the new mailbox before it becomes their login.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StartEmailChangeRequest {
+    pub new_email: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StartEmailChangeResponse {
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfirmEmailChangeRequest {
+    pub new_email: String,
+    pub otp: String,
+}
+
 // ── Response ──────────────────────────────────────────────────────────────────
 
 /// Returned by every auth endpoint. `token` is our own JWT, stored on the client

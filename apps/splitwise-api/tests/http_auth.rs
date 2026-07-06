@@ -55,6 +55,7 @@ async fn missing_token_is_unauthorized(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 
@@ -78,6 +79,7 @@ async fn invalid_token_is_unauthorized(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 
@@ -101,6 +103,7 @@ async fn valid_token_can_list_own_groups(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 
@@ -137,6 +140,7 @@ async fn cross_user_group_access_is_forbidden(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 
@@ -213,6 +217,7 @@ async fn cross_user_expense_access_is_forbidden(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 
@@ -253,6 +258,7 @@ async fn balances_returned_only_for_caller(pool: sqlx::PgPool) {
         google_desktop_client_secret: String::new(),
         facebook_app_id: String::new(),
         facebook_app_secret: String::new(),
+        smtp: None,
     });
     let app = app(state);
 

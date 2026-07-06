@@ -1,7 +1,20 @@
 /* Reset handled by Tailwind. Additional overrides below. */
+
+/* Roboto everywhere. Overriding Tailwind's font variables (this file loads after
+   tailwind.css) makes both the base `font-family` and every `font-sans` utility
+   resolve to Roboto. The <link> that loads the font lives in main.rs. */
+:root {
+    --font-sans: "Roboto", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+        "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    --default-font-family: var(--font-sans);
+}
+
 body {
     margin: 0;
     padding: 0;
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    font-variation-settings: "wdth" 100;
     -webkit-font-smoothing: antialiased;
     min-height: 100dvh;
     overscroll-behavior-y: none;

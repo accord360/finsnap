@@ -15,8 +15,8 @@ use auth::AuthState;
 use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
 use pages::{
     activity::Activity, balances::Balances, dashboard::Dashboard, expenses::Expenses,
-    group_detail::GroupDetail, groups::Groups, landing::Landing, new_expense::NewExpense,
-    profile::Profile, settings::Settings,
+    group_detail::GroupDetail, group_form::GroupForm, groups::Groups, landing::Landing,
+    new_expense::NewExpense, profile::Profile, settings::Settings,
 };
 use preferences::PreferencesState;
 use state::{AppState, ModalState};
@@ -39,8 +39,12 @@ pub enum Route {
         Dashboard {},
         #[route("/groups")]
         Groups {},
+        #[route("/groups/new")]
+        NewGroup {},
         #[route("/groups/:id")]
         GroupDetail { id: u32 },
+        #[route("/groups/:id/edit")]
+        EditGroup { id: u32 },
         #[route("/expenses")]
         Expenses {},
         #[route("/expenses/new")]
@@ -84,6 +88,13 @@ fn App() -> Element {
         document::Link { rel: "icon", r#type: "image/png", sizes: "32x32", href: FAVICON_32 }
         document::Link { rel: "icon", r#type: "image/png", sizes: "16x16", href: FAVICON_16 }
         document::Link { rel: "apple-touch-icon", sizes: "180x180", href: APPLE_TOUCH_ICON }
+        // Roboto (variable font) powers the whole UI; see the --font-sans override in main.css.
+        document::Link { rel: "preconnect", href: "https://fonts.googleapis.com" }
+        document::Link { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "anonymous" }
+        document::Link {
+            rel: "stylesheet",
+            href: "https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap",
+        }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
         if logged_in {
@@ -161,6 +172,16 @@ fn EditExpense(id: u32) -> Element {
 #[component]
 fn NewGroupExpense(id: u32) -> Element {
     rsx! { NewExpense { preset_group_id: Some(id), edit_expense_id: None } }
+}
+
+#[component]
+fn NewGroup() -> Element {
+    rsx! { GroupForm { edit_group_id: None } }
+}
+
+#[component]
+fn EditGroup(id: u32) -> Element {
+    rsx! { GroupForm { edit_group_id: Some(id) } }
 }
 
 #[component]

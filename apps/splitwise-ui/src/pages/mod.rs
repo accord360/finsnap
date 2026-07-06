@@ -3,6 +3,7 @@ pub mod balances;
 pub mod dashboard;
 pub mod expenses;
 pub mod group_detail;
+pub mod group_form;
 pub mod groups;
 pub mod landing;
 pub mod new_expense;

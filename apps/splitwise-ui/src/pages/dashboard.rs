@@ -5,7 +5,6 @@ use crate::{
     Route,
 };
 use dioxus::prelude::*;
-use dioxus_icons::lucide::Plus as PlusIcon;
 
 #[component]
 pub fn Dashboard() -> Element {
@@ -22,14 +21,7 @@ pub fn Dashboard() -> Element {
         PageLayout {
             title: "Dashboard",
             description: "Your balance overview".to_string(),
-            actions: rsx! {
-                Link {
-                    to: Route::NewExpenseRoot {},
-                    class: "flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-colors",
-                    PlusIcon { size: 16 }
-                    "Add"
-                }
-            },
+            actions: rsx! {},
             // Balance cards
             div { class: "grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 lg:mb-8",
                 BalanceCard { label: "Net balance", amount: net, tone: CardTone::Signed }
@@ -45,7 +37,7 @@ pub fn Dashboard() -> Element {
                         h2 { class: "font-semibold text-gray-900", "Balances" }
                         Link { to: Route::Balances {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
                     }
-                    div { class: "divide-y divide-gray-50",
+                    div {
                         for f in friends.iter() {
                             div { class: "flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5",
                                 key: "{f.id}",
@@ -80,7 +72,7 @@ pub fn Dashboard() -> Element {
                         h2 { class: "font-semibold text-gray-900", "Recent activity" }
                         Link { to: Route::Activity {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
                     }
-                    div { class: "divide-y divide-gray-50",
+                    div {
                         for item in recent.iter() {
                             div { class: "flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5",
                                 key: "{item.id}",
@@ -116,12 +108,12 @@ pub fn Dashboard() -> Element {
                                 span { class: "text-xl", "{g.emoji}" }
                                 p { class: "font-medium text-gray-900 text-sm truncate", "{g.name}" }
                             }
-                            if g.your_balance > 0.0 {
-                                p { class: "text-xs text-emerald-600 font-medium", "owed ${g.your_balance:.2}" }
-                            } else if g.your_balance < 0.0 {
-                                p { class: "text-xs text-red-500 font-medium", "owe ${g.your_balance.abs():.2}" }
-                            } else {
+                            if crate::money::is_settled(g.your_balance) {
                                 p { class: "text-xs text-gray-400", "settled" }
+                            } else if g.your_balance > 0.0 {
+                                p { class: "text-xs text-emerald-600 font-medium", "owed {crate::money::format(g.your_balance)}" }
+                            } else {
+                                p { class: "text-xs text-red-500 font-medium", "owe {crate::money::format(g.your_balance.abs())}" }
                             }
                         }
                     }

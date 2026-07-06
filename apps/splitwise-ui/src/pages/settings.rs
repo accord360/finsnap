@@ -1,5 +1,6 @@
 use crate::{
-    auth::AuthState,
+    api,
+    auth::{AuthSession, AuthState},
     components::page_header::PageHeader,
     preferences::{Currency, NotificationState, PreferencesState, Theme},
     state::AppState,
@@ -55,12 +56,8 @@ pub fn Settings() -> Element {
                             h2 { class: "font-semibold text-gray-900", "Account" }
                         }
                         div { class: "surface-list",
-                            SettingRow { title: "Name", value: current_user.name.clone(),
-                                icon: rsx! { UserIcon { size: 18 } }
-                            }
-                            SettingRow { title: "Email", value: email.clone(),
-                                icon: rsx! { MailIcon { size: 18 } }
-                            }
+                            EditName { state, auth, name: current_user.name.clone() }
+                            EditEmail { state, auth, email: email.clone() }
                         }
                     }
 
@@ -182,14 +179,254 @@ fn parse_theme(value: &str) -> Option<Theme> {
     Theme::all().into_iter().find(|t| t.label() == value)
 }
 
+/// Editable "Name" row: shows the current name with an Edit affordance that
+/// expands into an inline input. Saves via the API, then mirrors the change into
+/// both the auth session and app state so the UI updates immediately.
 #[component]
-fn SettingRow(title: &'static str, value: String, icon: Element) -> Element {
+fn EditName(mut state: Signal<AppState>, mut auth: Signal<AuthState>, name: String) -> Element {
+    let mut editing = use_signal(|| false);
+    let mut draft = use_signal(|| name.clone());
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| Option::<String>::None);
+
+    let save = move |_| {
+        if busy() {
+            return;
+        }
+        let new_name = draft.read().trim().to_string();
+        if new_name.is_empty() {
+            error.set(Some("Name can't be empty.".to_string()));
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            match api::update_name(&new_name).await {
+                Ok(resp) => {
+                    let saved = resp.name.clone().unwrap_or(new_name);
+                    state.write().set_current_user_name(saved);
+                    auth.write().set(AuthSession::from_response(resp));
+                    editing.set(false);
+                }
+                Err(msg) => error.set(Some(msg)),
+            }
+            busy.set(false);
+        });
+    };
+
     rsx! {
-        div { class: "flex items-center gap-3 px-4 py-4 sm:px-5",
-            div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600", {icon} }
-            div { class: "min-w-0 flex-1",
-                p { class: "text-sm font-semibold text-gray-900", "{title}" }
-                p { class: "mt-0.5 truncate text-sm text-gray-500", "{value}" }
+        div { class: "flex flex-col gap-2 px-4 py-4 sm:px-5",
+            div { class: "flex items-center gap-3",
+                div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600", UserIcon { size: 18 } }
+                div { class: "min-w-0 flex-1",
+                    p { class: "text-sm font-semibold text-gray-900", "Name" }
+                    if !editing() {
+                        p { class: "mt-0.5 truncate text-sm text-gray-500", "{name}" }
+                    }
+                }
+                if !editing() {
+                    button {
+                        class: "rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50",
+                        onclick: move |_| {
+                            draft.set(name.clone());
+                            error.set(None);
+                            editing.set(true);
+                        },
+                        "Edit"
+                    }
+                }
+            }
+
+            if editing() {
+                div { class: "space-y-2",
+                    input {
+                        class: "{theme::INPUT}",
+                        r#type: "text",
+                        placeholder: "Your name",
+                        value: "{draft}",
+                        disabled: busy(),
+                        oninput: move |e| draft.set(e.value()),
+                    }
+                    div { class: "flex gap-2",
+                        button {
+                            class: "{theme::BTN_PRIMARY} px-3 py-2 text-sm",
+                            disabled: busy(),
+                            onclick: save,
+                            if busy() { "Saving..." } else { "Save" }
+                        }
+                        button {
+                            class: "rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50",
+                            disabled: busy(),
+                            onclick: move |_| {
+                                editing.set(false);
+                                error.set(None);
+                            },
+                            "Cancel"
+                        }
+                    }
+                    if let Some(msg) = error.read().as_ref() {
+                        p { class: "rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600", "{msg}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Editable "Email" row with verified change: enter a new email, receive an OTP
+/// there, and only after entering that OTP does the email actually update.
+#[component]
+fn EditEmail(mut state: Signal<AppState>, mut auth: Signal<AuthState>, email: String) -> Element {
+    let mut open = use_signal(|| false);
+    let mut code_sent = use_signal(|| false);
+    let mut new_email = use_signal(String::new);
+    let mut otp = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| Option::<String>::None);
+
+    let mut reset = move || {
+        code_sent.set(false);
+        new_email.set(String::new());
+        otp.set(String::new());
+        error.set(None);
+    };
+
+    let send_code = move |_| {
+        if busy() {
+            return;
+        }
+        let target = new_email.read().trim().to_string();
+        if !target.contains('@') {
+            error.set(Some("Enter a valid email.".to_string()));
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            match api::start_email_change(&target).await {
+                Ok(_) => code_sent.set(true),
+                Err(msg) => error.set(Some(msg)),
+            }
+            busy.set(false);
+        });
+    };
+
+    let verify = move |_| {
+        if busy() {
+            return;
+        }
+        let target = new_email.read().trim().to_string();
+        let code = otp.read().trim().to_string();
+        if code.is_empty() {
+            error.set(Some("Enter the verification code.".to_string()));
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn(async move {
+            match api::confirm_email_change(&target, &code).await {
+                Ok(resp) => {
+                    let saved = resp.email.clone().unwrap_or(target);
+                    state.write().set_current_user_email(saved);
+                    auth.write().set(AuthSession::from_response(resp));
+                    open.set(false);
+                    reset();
+                }
+                Err(msg) => error.set(Some(msg)),
+            }
+            busy.set(false);
+        });
+    };
+
+    rsx! {
+        div { class: "flex flex-col gap-2 px-4 py-4 sm:px-5",
+            div { class: "flex items-center gap-3",
+                div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600", MailIcon { size: 18 } }
+                div { class: "min-w-0 flex-1",
+                    p { class: "text-sm font-semibold text-gray-900", "Email" }
+                    if !open() {
+                        p { class: "mt-0.5 truncate text-sm text-gray-500", "{email}" }
+                    }
+                }
+                if !open() {
+                    button {
+                        class: "rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50",
+                        onclick: move |_| {
+                            reset();
+                            open.set(true);
+                        },
+                        "Change"
+                    }
+                }
+            }
+
+            if open() {
+                div { class: "space-y-2",
+                    if !code_sent() {
+                        input {
+                            class: "{theme::INPUT}",
+                            r#type: "email",
+                            placeholder: "New email address",
+                            value: "{new_email}",
+                            disabled: busy(),
+                            oninput: move |e| new_email.set(e.value()),
+                        }
+                        div { class: "flex gap-2",
+                            button {
+                                class: "{theme::BTN_PRIMARY} px-3 py-2 text-sm",
+                                disabled: busy(),
+                                onclick: send_code,
+                                if busy() { "Sending..." } else { "Send code" }
+                            }
+                            button {
+                                class: "rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50",
+                                disabled: busy(),
+                                onclick: move |_| {
+                                    open.set(false);
+                                    reset();
+                                },
+                                "Cancel"
+                            }
+                        }
+                    } else {
+                        p { class: "text-xs text-gray-400", "Enter the code we emailed to {new_email}." }
+                        input {
+                            class: "{theme::INPUT}",
+                            r#type: "text",
+                            inputmode: "numeric",
+                            placeholder: "Verification code",
+                            value: "{otp}",
+                            disabled: busy(),
+                            oninput: move |e| otp.set(e.value()),
+                        }
+                        div { class: "flex gap-2",
+                            button {
+                                class: "{theme::BTN_PRIMARY} px-3 py-2 text-sm",
+                                disabled: busy(),
+                                onclick: verify,
+                                if busy() { "Verifying..." } else { "Update email" }
+                            }
+                            button {
+                                class: "rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50",
+                                disabled: busy(),
+                                onclick: move |_| {
+                                    open.set(false);
+                                    reset();
+                                },
+                                "Cancel"
+                            }
+                        }
+                        button {
+                            class: "text-xs font-medium text-gray-500 hover:text-gray-700",
+                            disabled: busy(),
+                            onclick: send_code,
+                            "Resend code"
+                        }
+                    }
+                    if let Some(msg) = error.read().as_ref() {
+                        p { class: "rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600", "{msg}" }
+                    }
+                }
             }
         }
     }

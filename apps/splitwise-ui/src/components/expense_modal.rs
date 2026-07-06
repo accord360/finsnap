@@ -2,6 +2,7 @@ use crate::{
     models::ExpenseCategory,
     state::{AppState, ModalState},
 };
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -217,7 +218,10 @@ pub fn ExpenseModal() -> Element {
                     .and_then(|s| s.parse::<uuid::Uuid>().ok());
                 let api_splits = to_api_splits(&split_inputs);
                 if !api_splits.is_empty() && !exp_uuid.is_empty() {
-                    spawn(async move {
+                    // spawn_forever roots this on the app scope so it survives the modal
+                    // closing below — a plain spawn would be cancelled on unmount and the
+                    // update would never reach the server.
+                    spawn_forever(async move {
                         let _ = crate::api::update_expense(
                             &exp_uuid,
                             &crate::api::UpdateExpenseRequest {
@@ -257,7 +261,9 @@ pub fn ExpenseModal() -> Element {
                     .and_then(|s| s.parse::<uuid::Uuid>().ok());
                 let api_splits = to_api_splits(&split_inputs);
                 if !api_splits.is_empty() {
-                    spawn(async move {
+                    // spawn_forever: this outlives the modal (closed synchronously below),
+                    // so the create request completes and its server UUID is written back.
+                    spawn_forever(async move {
                         if let Ok(resp) =
                             crate::api::create_expense(&crate::api::CreateExpenseRequest {
                                 description: desc,
@@ -327,7 +333,7 @@ pub fn ExpenseModal() -> Element {
                         div {
                             label { class: "block text-sm font-medium text-gray-700 mb-1.5", "Amount" }
                             div { class: "relative",
-                                span { class: "absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-medium", "$" }
+                                span { class: "absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-medium", "{crate::money::symbol()}" }
                                 input {
                                     r#type: "number",
                                     min: "0",
@@ -353,7 +359,7 @@ pub fn ExpenseModal() -> Element {
                                         key: "{u.id}",
                                         value: "{u.id}",
                                         selected: *payer_id.read() == u.id,
-                                        if u.id == current_user_id { "{u.name} (you)" } else { "{u.name}" }
+                                        if u.id == current_user_id { "You" } else { "{u.name}" }
                                     }
                                 }
                             }
@@ -424,7 +430,11 @@ pub fn ExpenseModal() -> Element {
                             for (idx, row) in splits.read().iter().enumerate() {
                                 {
                                     let row = row.clone();
-                                    let name = row.name.clone();
+                                    let name = if row.user_id == current_user_id {
+                                        "You".to_string()
+                                    } else {
+                                        row.name.clone()
+                                    };
                                     let initials = row.initials.clone();
                                     let color = row.color.clone();
                                     let included = row.included;
@@ -461,7 +471,7 @@ pub fn ExpenseModal() -> Element {
                                             span { class: "text-sm text-gray-800 flex-1 min-w-0 truncate", "{name}" }
                                             // Amount input
                                             div { class: "relative w-20 sm:w-24 flex-shrink-0",
-                                                span { class: "absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs", "$" }
+                                                span { class: "absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs", "{crate::money::symbol()}" }
                                                 input {
                                                     r#type: "number",
                                                     min: "0",
@@ -485,11 +495,11 @@ pub fn ExpenseModal() -> Element {
                             let diff = (splits_sum - total_val).abs();
                             if total_val > 0.0 {
                                 let (cls, msg) = if splits_ok {
-                                    ("text-emerald-600", format!("✓ Splits balance (${:.2})", total_val))
+                                    ("text-emerald-600", format!("✓ Splits balance ({})", crate::money::format(total_val)))
                                 } else if splits_sum > total_val {
-                                    ("text-red-500", format!("Over by ${:.2}", diff))
+                                    ("text-red-500", format!("Over by {}", crate::money::format(diff)))
                                 } else {
-                                    ("text-amber-500", format!("${:.2} left to assign", diff))
+                                    ("text-amber-500", format!("{} left to assign", crate::money::format(diff)))
                                 };
                                 rsx! {
                                     p { class: "text-xs font-medium mt-2 {cls}", "{msg}" }

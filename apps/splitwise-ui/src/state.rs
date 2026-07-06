@@ -41,6 +41,7 @@ impl AppState {
                 id: 0,
                 uuid: String::new(),
                 name: String::new(),
+                email: None,
                 initials: String::new(),
                 color: String::new(),
             },
@@ -72,6 +73,7 @@ impl AppState {
                 id: (i + 1) as u32,
                 uuid: u.id.to_string(),
                 name: u.name.clone(),
+                email: u.email.clone(),
                 initials: initials_from(&u.name),
                 color: avatar_color(i).to_string(),
             })
@@ -91,6 +93,7 @@ impl AppState {
                         id: (idx + 1) as u32,
                         uuid: String::new(),
                         name: session_name.clone(),
+                        email: None,
                         initials: initials_from(&session_name),
                         color: avatar_color(idx).to_string(),
                     },
@@ -102,6 +105,7 @@ impl AppState {
                     id: (idx + 1) as u32,
                     uuid: session_user_id.clone(),
                     name: session_name.clone(),
+                    email: None,
                     initials: initials_from(&session_name),
                     color: avatar_color(idx).to_string(),
                 };
@@ -249,6 +253,7 @@ impl AppState {
                         id: friend_user_id,
                         uuid: b.counterpart_id.to_string(),
                         name: b.counterpart_name.clone(),
+                        email: None,
                         initials: initials_from(&b.counterpart_name),
                         color: avatar_color(i + users.len()).to_string(),
                     });
@@ -298,7 +303,7 @@ impl AppState {
 
         for e in expenses.iter().take(20) {
             let user_effect = expense_effect_for_user(e, current_user.id);
-            let sub_desc = format!("{} paid", payer_names(e, &users));
+            let sub_desc = format!("{} paid", payer_names(e, &users, current_user.id));
             let id = next_id;
             next_id += 1;
             activity_entries.push((
@@ -365,6 +370,39 @@ impl AppState {
     pub fn rename_group(&mut self, id: u32, name: String) {
         if let Some(g) = self.groups.iter_mut().find(|g| g.id == id) {
             g.name = name;
+        }
+    }
+
+    pub fn set_group_emoji(&mut self, id: u32, emoji: String) {
+        if let Some(g) = self.groups.iter_mut().find(|g| g.id == id) {
+            g.emoji = emoji;
+        }
+    }
+
+    /// Update the logged-in user's display name locally (after the server has
+    /// saved it), keeping the copy in `users` and the derived initials in sync.
+    pub fn set_current_user_name(&mut self, name: String) {
+        let id = self.current_user.id;
+        self.current_user.initials = initials_from(&name);
+        self.current_user.name = name.clone();
+        if let Some(u) = self.users.iter_mut().find(|u| u.id == id) {
+            u.initials = initials_from(&name);
+            u.name = name;
+        }
+    }
+
+    /// Update the logged-in user's email locally (after the server has saved it).
+    pub fn set_current_user_email(&mut self, email: String) {
+        let id = self.current_user.id;
+        self.current_user.email = Some(email.clone());
+        if let Some(u) = self.users.iter_mut().find(|u| u.id == id) {
+            u.email = Some(email);
+        }
+    }
+
+    pub fn set_group_members(&mut self, group_id: u32, member_ids: Vec<u32>) {
+        if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
+            group.member_ids = member_ids;
         }
     }
 
@@ -448,7 +486,7 @@ impl AppState {
             - your_share;
         let sub_desc = format!(
             "{} paid ${:.2}",
-            payer_names_from_payments(&payments, &self.users),
+            payer_names_from_payments(&payments, &self.users, self.current_user.id),
             amount
         );
         self.expenses.insert(
@@ -542,7 +580,7 @@ impl AppState {
 
         let updated_expense = self.expenses[index].clone();
         let updated_description = updated_expense.description.clone();
-        let updated_sub_description = payer_names(&updated_expense, &self.users);
+        let updated_sub_description = payer_names(&updated_expense, &self.users, self.current_user.id);
         let updated_amount = expense_effect_for_user(&updated_expense, self.current_user.id);
 
         self.apply_expense_balance_delta(&old_expense, -1.0);
@@ -564,48 +602,65 @@ impl AppState {
         self.recalculate_group_balances();
     }
 
-    pub fn settle_up_friend(&mut self, friend_id: u32) -> Option<SettlementDraft> {
-        if let Some(f) = self.friends.iter_mut().find(|f| f.user.id == friend_id) {
-            let amt = f.balance.abs();
-            let name = f.user.name.clone();
-            let was_positive = f.balance > 0.0;
-            let payer_uuid = if was_positive {
-                f.user.uuid.clone()
-            } else {
-                self.current_user_uuid.clone()
-            };
-            let payee_uuid = if was_positive {
-                self.current_user_uuid.clone()
-            } else {
-                f.user.uuid.clone()
-            };
-            f.balance = 0.0;
-            let act_id = self.next_id;
-            self.next_id += 1;
-            let desc = if was_positive {
-                format!("{} settled up", name)
-            } else {
-                format!("You settled up with {}", name)
-            };
-            self.activity.insert(
-                0,
-                ActivityItem {
-                    id: act_id,
-                    description: desc.clone(),
-                    sub_description: format!("{} settled", crate::money::format(amt)),
-                    amount: Some(amt),
-                    date: today_label(),
-                    activity_type: ActivityType::SettlementRecorded,
-                },
-            );
-            return Some(SettlementDraft {
-                payer_uuid,
-                payee_uuid,
-                amount: amt,
-                note: desc,
-            });
+    /// Builds the settlement payload for a friend without mutating any state.
+    /// The local balance is only zeroed via [`AppState::apply_settlement`] once
+    /// the server has recorded it, so a failed request doesn't leave the UI
+    /// claiming a settlement that never reached the DB.
+    pub fn settlement_draft(&self, friend_id: u32) -> Option<SettlementDraft> {
+        let f = self.friends.iter().find(|f| f.user.id == friend_id)?;
+        if f.balance == 0.0 {
+            return None;
         }
-        None
+        let was_positive = f.balance > 0.0;
+        let (payer_uuid, payee_uuid) = if was_positive {
+            (f.user.uuid.clone(), self.current_user_uuid.clone())
+        } else {
+            (self.current_user_uuid.clone(), f.user.uuid.clone())
+        };
+        let note = if was_positive {
+            format!("{} settled up", f.user.name)
+        } else {
+            format!("You settled up with {}", f.user.name)
+        };
+        Some(SettlementDraft {
+            payer_uuid,
+            payee_uuid,
+            amount: f.balance.abs(),
+            note,
+        })
+    }
+
+    /// Applies a recorded settlement locally: zeroes the friend's balance and
+    /// prepends an activity entry. Call this only after the server has accepted
+    /// the settlement.
+    pub fn apply_settlement(&mut self, friend_id: u32) {
+        let Some(f) = self.friends.iter_mut().find(|f| f.user.id == friend_id) else {
+            return;
+        };
+        if f.balance == 0.0 {
+            return;
+        }
+        let amt = f.balance.abs();
+        let was_positive = f.balance > 0.0;
+        let desc = if was_positive {
+            format!("{} settled up", f.user.name)
+        } else {
+            format!("You settled up with {}", f.user.name)
+        };
+        f.balance = 0.0;
+        let act_id = self.next_id;
+        self.next_id += 1;
+        self.activity.insert(
+            0,
+            ActivityItem {
+                id: act_id,
+                description: desc,
+                sub_description: format!("{} settled", crate::money::format(amt)),
+                amount: Some(amt),
+                date: today_label(),
+                activity_type: ActivityType::SettlementRecorded,
+            },
+        );
     }
 
     pub fn add_friend_user(&mut self, api_user: crate::api::User) -> Option<User> {
@@ -630,6 +685,7 @@ impl AppState {
                     uuid: api_user_uuid,
                     initials: initials_from(&api_user.name),
                     name: api_user.name,
+                    email: api_user.email,
                     color: avatar_color(self.users.len()).to_string(),
                 }
             });
@@ -802,18 +858,33 @@ fn expense_balance_deltas(expense: &Expense, current_user_id: u32) -> Vec<(u32, 
     }
 }
 
-pub fn payer_names(expense: &Expense, users: &[User]) -> String {
-    payer_names_from_payments(&expense.payments, users)
+/// Label for a user in shared contexts (who paid, splits, members, ...): the
+/// logged-in user is shown as "You" rather than their own name. Account pages
+/// (profile/settings) intentionally keep the real name.
+pub fn display_name(user_id: u32, name: &str, current_user_id: u32) -> String {
+    if user_id == current_user_id {
+        "You".to_string()
+    } else {
+        name.to_string()
+    }
 }
 
-pub fn payer_names_from_payments(payments: &[ExpensePayment], users: &[User]) -> String {
+pub fn payer_names(expense: &Expense, users: &[User], current_user_id: u32) -> String {
+    payer_names_from_payments(&expense.payments, users, current_user_id)
+}
+
+pub fn payer_names_from_payments(
+    payments: &[ExpensePayment],
+    users: &[User],
+    current_user_id: u32,
+) -> String {
     let names: Vec<String> = payments
         .iter()
         .filter_map(|payment| {
             users
                 .iter()
                 .find(|user| user.id == payment.user_id)
-                .map(|user| user.name.clone())
+                .map(|user| display_name(user.id, &user.name, current_user_id))
         })
         .collect();
 

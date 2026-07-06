@@ -132,25 +132,33 @@ fn BalanceCard(friend: Friend) -> Element {
                     button {
                         class: "bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap",
                         onclick: move |_| {
-                            let settlement = state.write().settle_up_friend(uid);
-                            if let Some(settlement) = settlement {
-                                spawn(async move {
-                                    let Ok(payer_id) = settlement.payer_uuid.parse::<uuid::Uuid>() else {
-                                        return;
-                                    };
-                                    let Ok(payee_id) = settlement.payee_uuid.parse::<uuid::Uuid>() else {
-                                        return;
-                                    };
-                                    let _ = api::create_settlement(&api::CreateSettlementRequest {
-                                        payer_id,
-                                        payee_id,
-                                        amount: rust_decimal::Decimal::try_from(settlement.amount)
-                                            .unwrap_or_default(),
-                                        note: Some(settlement.note),
-                                    })
-                                    .await;
-                                });
-                            }
+                            let Some(settlement) = state.read().settlement_draft(uid) else {
+                                return;
+                            };
+                            spawn(async move {
+                                let mut state = state;
+                                let Ok(payer_id) = settlement.payer_uuid.parse::<uuid::Uuid>() else {
+                                    return;
+                                };
+                                let Ok(payee_id) = settlement.payee_uuid.parse::<uuid::Uuid>() else {
+                                    return;
+                                };
+                                // Record the settlement server-side first; only mirror it into
+                                // local state once it's persisted, otherwise the card would
+                                // unmount (its balance hits zero) and cancel this request.
+                                match api::create_settlement(&api::CreateSettlementRequest {
+                                    payer_id,
+                                    payee_id,
+                                    amount: rust_decimal::Decimal::try_from(settlement.amount)
+                                        .unwrap_or_default(),
+                                    note: Some(settlement.note),
+                                })
+                                .await
+                                {
+                                    Ok(_) => state.write().apply_settlement(uid),
+                                    Err(err) => tracing::error!("failed to record settlement: {err}"),
+                                }
+                            });
                         },
                         "Settle up"
                     }

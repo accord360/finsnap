@@ -42,6 +42,20 @@ pub fn build(state: Arc<AppState>) -> Router {
     // `require_auth` verifies the JWT and injects the caller's id, which handlers
     // read via the `AuthUser` extractor to scope data to that user.
     let protected = Router::new()
+        .route(
+            "/auth/password-reset/start",
+            post(auth::start_password_reset),
+        )
+        .route(
+            "/auth/password-reset/confirm",
+            post(auth::confirm_password_reset),
+        )
+        .route("/profile/name", post(auth::update_name))
+        .route("/auth/email-change/start", post(auth::start_email_change))
+        .route(
+            "/auth/email-change/confirm",
+            post(auth::confirm_email_change),
+        )
         .route("/users", post(users::create_user).get(users::list_users))
         .route("/users/{id}", get(users::get_user))
         .route(

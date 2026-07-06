@@ -1,6 +1,8 @@
 pub use splitwise_shared::auth::{
-    AuthResponse, ConfirmPasswordSetupRequest, EmailLoginRequest, EmailSignupRequest,
-    FacebookAuthRequest, GoogleAuthRequest, StartPasswordSetupRequest, StartPasswordSetupResponse,
+    AuthResponse, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest,
+    ConfirmPasswordSetupRequest, EmailLoginRequest, EmailSignupRequest, FacebookAuthRequest,
+    GoogleAuthRequest, StartEmailChangeRequest, StartEmailChangeResponse, StartPasswordResetResponse,
+    StartPasswordSetupRequest, StartPasswordSetupResponse, UpdateNameRequest,
 };
 pub use splitwise_shared::common::ListResponse;
 pub use splitwise_shared::expense::{
@@ -161,6 +163,104 @@ pub async fn confirm_password_setup(
         .send()
         .await
         .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
+/// Email an OTP to the logged-in user's own account to start a password reset.
+/// Protected route — the server reads the caller's email from their session.
+pub async fn start_password_reset() -> Result<StartPasswordResetResponse, String> {
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/auth/password-reset/start"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
+/// Complete a password reset with the emailed OTP and a new password. Returns a
+/// fresh `AuthResponse` (new JWT) so the session stays valid.
+pub async fn confirm_password_reset(otp: &str, password: &str) -> Result<AuthResponse, String> {
+    let body = ConfirmPasswordResetRequest {
+        otp: otp.to_string(),
+        password: password.to_string(),
+    };
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/auth/password-reset/confirm"),
+    )
+    .json(&body)
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
+/// Update the logged-in user's display name. Returns a fresh `AuthResponse`.
+pub async fn update_name(name: &str) -> Result<AuthResponse, String> {
+    let body = UpdateNameRequest {
+        name: name.to_string(),
+    };
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/profile/name"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
+/// Email an OTP to a new address to begin an email change.
+pub async fn start_email_change(new_email: &str) -> Result<StartEmailChangeResponse, String> {
+    let body = StartEmailChangeRequest {
+        new_email: new_email.to_string(),
+    };
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/auth/email-change/start"),
+    )
+    .json(&body)
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
+/// Complete an email change with the OTP sent to the new address. Returns a
+/// fresh `AuthResponse` carrying the updated email.
+pub async fn confirm_email_change(new_email: &str, otp: &str) -> Result<AuthResponse, String> {
+    let body = ConfirmEmailChangeRequest {
+        new_email: new_email.to_string(),
+        otp: otp.to_string(),
+    };
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/auth/email-change/confirm"),
+    )
+    .json(&body)
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
     if resp.status().is_success() {
         resp.json().await.map_err(|e| e.to_string())
     } else {

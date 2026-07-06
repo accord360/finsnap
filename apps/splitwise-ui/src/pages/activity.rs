@@ -28,11 +28,6 @@ pub fn Activity() -> Element {
 
             div { class: "page-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8",
                 div { class: "surface-card",
-                    div { class: "surface-section px-4 py-4 sm:px-5",
-                        h2 { class: "text-sm font-semibold text-gray-900", "Activity log" }
-                        p { class: "mt-0.5 text-xs text-gray-400", "Settlements and expense changes across your account" }
-                    }
-
                     div { class: "surface-list",
                         if activity.is_empty() {
                             div { class: "px-4 py-10 text-center sm:px-5",

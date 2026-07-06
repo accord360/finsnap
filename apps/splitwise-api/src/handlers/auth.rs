@@ -5,13 +5,15 @@ use uuid::Uuid;
 
 // Request/response DTOs are shared with the UI crate so both sides agree on shape.
 pub use splitwise_shared::auth::{
-    AuthResponse, ConfirmPasswordSetupRequest, EmailLoginRequest, EmailSignupRequest,
-    FacebookAuthRequest, GoogleAuthRequest, StartPasswordSetupRequest, StartPasswordSetupResponse,
+    AuthResponse, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest,
+    ConfirmPasswordSetupRequest, EmailLoginRequest, EmailSignupRequest, FacebookAuthRequest,
+    GoogleAuthRequest, StartEmailChangeRequest, StartEmailChangeResponse, StartPasswordResetResponse,
+    StartPasswordSetupRequest, StartPasswordSetupResponse, UpdateNameRequest,
 };
 
 use crate::{
     AppState,
-    auth::{facebook, google, jwt::encode_token},
+    auth::{facebook, google, jwt::encode_token, middleware::AuthUser},
     error::{AppError, AppResult},
 };
 
@@ -197,7 +199,7 @@ pub async fn start_password_setup(
     .execute(&state.db)
     .await?;
 
-    send_password_setup_otp(&email, &otp);
+    crate::email::send_otp(&state.smtp, &email, &otp).await?;
 
     Ok(Json(StartPasswordSetupResponse {
         message: "verification code sent".to_string(),
@@ -277,16 +279,311 @@ pub async fn confirm_password_setup(
     ))
 }
 
-fn generate_otp() -> String {
-    format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000)
+// ── Password reset (logged-in user) ───────────────────────────────────────────
+//
+// Reuses the `password_setup_otps` table (keyed by email) for the OTP, but unlike
+// password-setup this runs for an authenticated user and overwrites an existing
+// password. The email is taken from the caller's own account, so a user can only
+// reset their own credentials.
+
+pub async fn start_password_reset(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+) -> AppResult<Json<StartPasswordResetResponse>> {
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?
+        .flatten();
+    let Some(email) = email else {
+        return Err(AppError::BadRequest(
+            "your account has no email to send a reset code to".into(),
+        ));
+    };
+    let email = email.trim().to_lowercase();
+
+    let otp = generate_otp();
+    let otp_hash = bcrypt::hash(&otp, bcrypt::DEFAULT_COST)
+        .map_err(|e| AppError::BadRequest(format!("failed to hash otp: {e}")))?;
+    let expires_at = chrono::Utc::now() + chrono::Duration::minutes(10);
+
+    sqlx::query(
+        "INSERT INTO password_setup_otps (email, otp_hash, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO UPDATE
+           SET otp_hash = EXCLUDED.otp_hash,
+               expires_at = EXCLUDED.expires_at,
+               created_at = NOW()",
+    )
+    .bind(&email)
+    .bind(&otp_hash)
+    .bind(expires_at)
+    .execute(&state.db)
+    .await?;
+
+    crate::email::send_otp(&state.smtp, &email, &otp).await?;
+
+    Ok(Json(StartPasswordResetResponse {
+        message: "verification code sent".to_string(),
+    }))
 }
 
-fn send_password_setup_otp(email: &str, otp: &str) {
-    tracing::warn!(
-        email,
-        otp,
-        "password setup OTP generated; configure an email provider before production"
-    );
+pub async fn confirm_password_reset(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<ConfirmPasswordResetRequest>,
+) -> AppResult<(StatusCode, Json<AuthResponse>)> {
+    let otp = req.otp.trim();
+
+    if req.password.len() < 6 {
+        return Err(AppError::BadRequest(
+            "password must be at least 6 characters".into(),
+        ));
+    }
+
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?
+        .flatten();
+    let Some(email) = email else {
+        return Err(AppError::BadRequest(
+            "your account has no email to reset a password for".into(),
+        ));
+    };
+    let email = email.trim().to_lowercase();
+
+    let row: Option<(String, chrono::DateTime<chrono::Utc>)> =
+        sqlx::query_as("SELECT otp_hash, expires_at FROM password_setup_otps WHERE email = $1")
+            .bind(&email)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((otp_hash, expires_at)) = row else {
+        return Err(AppError::Unauthorized(
+            "verification code is missing or expired".into(),
+        ));
+    };
+    if expires_at < chrono::Utc::now() {
+        sqlx::query("DELETE FROM password_setup_otps WHERE email = $1")
+            .bind(&email)
+            .execute(&state.db)
+            .await?;
+        return Err(AppError::Unauthorized("verification code expired".into()));
+    }
+
+    let otp_ok = bcrypt::verify(otp, &otp_hash)
+        .map_err(|_| AppError::Unauthorized("invalid verification code".into()))?;
+    if !otp_ok {
+        return Err(AppError::Unauthorized("invalid verification code".into()));
+    }
+
+    let password_hash = bcrypt::hash(&req.password, bcrypt::DEFAULT_COST)
+        .map_err(|e| AppError::BadRequest(format!("failed to hash password: {e}")))?;
+
+    // Unlike password-setup, overwrite any existing hash — this is a reset.
+    let user = sqlx::query_as::<_, crate::models::user::User>(
+        "UPDATE users
+         SET password_hash = $1
+         WHERE id = $2
+         RETURNING *",
+    )
+    .bind(&password_hash)
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
+
+    sqlx::query("DELETE FROM password_setup_otps WHERE email = $1")
+        .bind(&email)
+        .execute(&state.db)
+        .await?;
+
+    tracing::info!(user_id = %user.id, "password reset through otp");
+
+    let token = encode_token(user.id, &state.jwt_secret)?;
+
+    Ok((
+        StatusCode::OK,
+        Json(AuthResponse {
+            token,
+            user_id: user.id.to_string(),
+            name: Some(user.name),
+            email: user.email,
+            avatar_url: user.avatar_url,
+        }),
+    ))
+}
+
+// ── Profile: update name ──────────────────────────────────────────────────────
+
+pub async fn update_name(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<UpdateNameRequest>,
+) -> AppResult<(StatusCode, Json<AuthResponse>)> {
+    let name = req.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("name is required".into()));
+    }
+
+    let user = sqlx::query_as::<_, crate::models::user::User>(
+        "UPDATE users SET name = $1 WHERE id = $2 RETURNING *",
+    )
+    .bind(name)
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
+
+    let token = encode_token(user.id, &state.jwt_secret)?;
+    Ok((
+        StatusCode::OK,
+        Json(AuthResponse {
+            token,
+            user_id: user.id.to_string(),
+            name: Some(user.name),
+            email: user.email,
+            avatar_url: user.avatar_url,
+        }),
+    ))
+}
+
+// ── Profile: change email (OTP to the new address) ────────────────────────────
+//
+// The OTP is stored (in `password_setup_otps`) keyed by the *new* email and sent
+// there; `confirm_email_change` applies the change only when that code is
+// presented, proving the caller controls the new mailbox.
+
+pub async fn start_email_change(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<StartEmailChangeRequest>,
+) -> AppResult<Json<StartEmailChangeResponse>> {
+    let new_email = req.new_email.trim().to_lowercase();
+    if !new_email.contains('@') {
+        return Err(AppError::BadRequest("a valid email is required".into()));
+    }
+
+    // The current email — reject a no-op change so the user gets clear feedback.
+    let current_email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await?
+        .flatten();
+    if current_email.as_deref() == Some(new_email.as_str()) {
+        return Err(AppError::BadRequest(
+            "that's already your email".into(),
+        ));
+    }
+
+    // Reject if another account already uses the target email.
+    let taken: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(&new_email)
+        .fetch_optional(&state.db)
+        .await?;
+    if taken.is_some() {
+        return Err(AppError::BadRequest(
+            "that email is already in use by another account".into(),
+        ));
+    }
+
+    let otp = generate_otp();
+    let otp_hash = bcrypt::hash(&otp, bcrypt::DEFAULT_COST)
+        .map_err(|e| AppError::BadRequest(format!("failed to hash otp: {e}")))?;
+    let expires_at = chrono::Utc::now() + chrono::Duration::minutes(10);
+
+    sqlx::query(
+        "INSERT INTO password_setup_otps (email, otp_hash, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO UPDATE
+           SET otp_hash = EXCLUDED.otp_hash,
+               expires_at = EXCLUDED.expires_at,
+               created_at = NOW()",
+    )
+    .bind(&new_email)
+    .bind(&otp_hash)
+    .bind(expires_at)
+    .execute(&state.db)
+    .await?;
+
+    crate::email::send_otp(&state.smtp, &new_email, &otp).await?;
+
+    Ok(Json(StartEmailChangeResponse {
+        message: "verification code sent to the new email".to_string(),
+    }))
+}
+
+pub async fn confirm_email_change(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Json(req): Json<ConfirmEmailChangeRequest>,
+) -> AppResult<(StatusCode, Json<AuthResponse>)> {
+    let new_email = req.new_email.trim().to_lowercase();
+    let otp = req.otp.trim();
+    if !new_email.contains('@') {
+        return Err(AppError::BadRequest("a valid email is required".into()));
+    }
+
+    let row: Option<(String, chrono::DateTime<chrono::Utc>)> =
+        sqlx::query_as("SELECT otp_hash, expires_at FROM password_setup_otps WHERE email = $1")
+            .bind(&new_email)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((otp_hash, expires_at)) = row else {
+        return Err(AppError::Unauthorized(
+            "verification code is missing or expired".into(),
+        ));
+    };
+    if expires_at < chrono::Utc::now() {
+        sqlx::query("DELETE FROM password_setup_otps WHERE email = $1")
+            .bind(&new_email)
+            .execute(&state.db)
+            .await?;
+        return Err(AppError::Unauthorized("verification code expired".into()));
+    }
+
+    let otp_ok = bcrypt::verify(otp, &otp_hash)
+        .map_err(|_| AppError::Unauthorized("invalid verification code".into()))?;
+    if !otp_ok {
+        return Err(AppError::Unauthorized("invalid verification code".into()));
+    }
+
+    // Apply the change. A race can still make the email taken between start and
+    // confirm, so translate the unique-violation into a friendly message.
+    let user = sqlx::query_as::<_, crate::models::user::User>(
+        "UPDATE users SET email = $1 WHERE id = $2 RETURNING *",
+    )
+    .bind(&new_email)
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db) if db.is_unique_violation() => {
+            AppError::BadRequest("that email is already in use by another account".into())
+        }
+        _ => AppError::from(e),
+    })?;
+
+    sqlx::query("DELETE FROM password_setup_otps WHERE email = $1")
+        .bind(&new_email)
+        .execute(&state.db)
+        .await?;
+
+    tracing::info!(user_id = %user.id, "email changed through otp");
+
+    let token = encode_token(user.id, &state.jwt_secret)?;
+    Ok((
+        StatusCode::OK,
+        Json(AuthResponse {
+            token,
+            user_id: user.id.to_string(),
+            name: Some(user.name),
+            email: user.email,
+            avatar_url: user.avatar_url,
+        }),
+    ))
+}
+
+fn generate_otp() -> String {
+    format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000)
 }
 
 // ── Email / password login ────────────────────────────────────────────────────

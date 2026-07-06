@@ -4,3 +4,4 @@ pub mod group_modal;
 pub mod page_header;
 pub mod page_layout;
 pub mod sidebar;
+pub mod virtual_list;

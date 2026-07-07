@@ -1,0 +1,31 @@
+FROM rust:1-slim AS builder
+
+WORKDIR /app
+
+# Build only the API package. Keep the copy list explicit so local .env files
+# and other workspace files never enter an image layer.
+COPY apps/finsnap-api/Cargo.toml ./apps/finsnap-api/Cargo.toml
+COPY apps/finsnap-api/migrations ./apps/finsnap-api/migrations
+COPY apps/finsnap-api/src ./apps/finsnap-api/src
+COPY packages/finsnap-shared/Cargo.toml ./packages/finsnap-shared/Cargo.toml
+COPY packages/finsnap-shared/src ./packages/finsnap-shared/src
+COPY Cargo.lock ./apps/finsnap-api/Cargo.lock
+
+RUN cargo build --release --manifest-path apps/finsnap-api/Cargo.toml --bin finsnap-api
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV HOST=0.0.0.0
+ENV PORT=3001
+
+WORKDIR /app
+
+COPY --from=builder /app/apps/finsnap-api/target/release/finsnap-api /usr/local/bin/finsnap-api
+
+EXPOSE 3001
+
+CMD ["finsnap-api"]

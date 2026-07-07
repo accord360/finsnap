@@ -14,9 +14,11 @@ pub use finsnap_shared::group::{
 };
 pub use finsnap_shared::settlement::CreateSettlementRequest;
 pub use finsnap_shared::settlement::Settlement;
-pub use finsnap_shared::user::{CreateUserRequest, User, UserBalances};
+pub use finsnap_shared::user::{User, UserBalances};
 
 use std::sync::OnceLock;
+
+use reqwest::header::{HeaderMap, HeaderValue};
 
 /// Default API origin used when `FINSNAP_API_BASE` isn't set at build time.
 /// Android emulators reach the host machine via the special `10.0.2.2` address;
@@ -41,7 +43,17 @@ pub const API_BASE: &str = match option_env!("FINSNAP_API_BASE") {
 /// mobile. The client is internally reference-counted and cheap to reuse.
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(reqwest::Client::new)
+    CLIENT.get_or_init(|| {
+        let mut headers = HeaderMap::new();
+        if API_BASE.contains(".ngrok-free.") {
+            headers.insert("ngrok-skip-browser-warning", HeaderValue::from_static("true"));
+        }
+
+        reqwest::Client::builder()
+            .default_headers(headers)
+            .build()
+            .expect("failed to build HTTP client")
+    })
 }
 
 /// Build an authenticated request for protected endpoints. Attaches
@@ -318,23 +330,6 @@ pub async fn fetch_users() -> Result<Vec<User>, String> {
         .map_err(|e| e.to_string())?;
     let list: ListResponse<User> = resp.json().await.map_err(|e| e.to_string())?;
     Ok(list.data)
-}
-
-pub async fn create_user(name: &str, email: &str) -> Result<User, String> {
-    let body = CreateUserRequest {
-        name: name.to_string(),
-        email: email.to_string(),
-    };
-    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/users"))
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if resp.status().is_success() {
-        resp.json().await.map_err(|e| e.to_string())
-    } else {
-        Err(api_error(resp).await)
-    }
 }
 
 pub async fn fetch_expenses() -> Result<Vec<Expense>, String> {

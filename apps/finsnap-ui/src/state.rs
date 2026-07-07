@@ -414,12 +414,6 @@ impl AppState {
         }
     }
 
-    pub fn remove_group_member(&mut self, group_id: u32, user_id: u32) {
-        if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
-            group.member_ids.retain(|id| *id != user_id);
-        }
-    }
-
     pub fn total_owed(&self) -> f64 {
         self.friends
             .iter()
@@ -662,59 +656,6 @@ impl AppState {
                 activity_type: ActivityType::SettlementRecorded,
             },
         );
-    }
-
-    pub fn add_friend_user(&mut self, api_user: crate::api::User) -> Option<User> {
-        let api_user_uuid = api_user.id.to_string();
-        if api_user_uuid == self.current_user_uuid {
-            return self.users.iter().find(|u| u.uuid == api_user_uuid).cloned();
-        }
-        if let Some(friend) = self.friends.iter().find(|f| f.user.uuid == api_user_uuid) {
-            return Some(friend.user.clone());
-        }
-
-        let user = self
-            .users
-            .iter()
-            .find(|u| u.uuid == api_user_uuid)
-            .cloned()
-            .unwrap_or_else(|| {
-                let id = self.next_id;
-                self.next_id += 1;
-                User {
-                    id,
-                    uuid: api_user_uuid,
-                    initials: initials_from(&api_user.name),
-                    name: api_user.name,
-                    email: api_user.email,
-                    color: avatar_color(self.users.len()).to_string(),
-                }
-            });
-
-        if !self.users.iter().any(|u| u.uuid == user.uuid) {
-            self.users.push(user.clone());
-        }
-        self.friends.push(Friend {
-            id: user.id,
-            user: user.clone(),
-            balance: 0.0,
-            last_activity: "just added".to_string(),
-        });
-
-        let act_id = self.next_id;
-        self.next_id += 1;
-        self.activity.insert(
-            0,
-            ActivityItem {
-                id: act_id,
-                description: format!("Added {} as a friend", user.name),
-                sub_description: "Ready to split expenses".to_string(),
-                amount: None,
-                date: today_label(),
-                activity_type: ActivityType::GroupCreated,
-            },
-        );
-        Some(user)
     }
 
     fn recalculate_group_balances(&mut self) {

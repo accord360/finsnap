@@ -2,6 +2,7 @@ use crate::state::AppState;
 use dioxus::prelude::*;
 use dioxus_icons::lucide::TriangleAlert as TriangleAlertIcon;
 
+#[allow(dead_code)]
 const EMOJIS: &[&str] = &["🏠", "✈️", "🍱", "🚗", "🎬", "🏕️", "🎓", "💼", "🏋️", "🎮"];
 
 #[component]

@@ -103,7 +103,7 @@ fn net_color(net: f64) -> &'static str {
 
 #[component]
 fn BalanceCard(friend: Friend) -> Element {
-    let mut state = use_context::<Signal<AppState>>();
+    let state = use_context::<Signal<AppState>>();
     let uid = friend.user.id;
     let can_settle = friend.balance != 0.0;
     let owes_you = friend.balance > 0.0;

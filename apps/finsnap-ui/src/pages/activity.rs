@@ -1,5 +1,5 @@
 use crate::{
-    components::page_header::PageHeader,
+    components::{icons::ActivityIcon, page_header::PageHeader},
     models::{amount_color, fmt_amount, ActivityType},
     state::AppState,
 };
@@ -36,7 +36,7 @@ pub fn Activity() -> Element {
                                 div { class: "mt-4 flex flex-wrap justify-center gap-2",
                                     for activity_type in SUPPORTED_ACTIVITY_TYPES.iter() {
                                         span { class: "{activity_type.badge_class()}",
-                                            span { "{activity_type.icon()}" }
+                                            ActivityIcon { kind: activity_type.clone(), size: 14 }
                                             "{activity_type.label()}"
                                         }
                                     }
@@ -47,7 +47,7 @@ pub fn Activity() -> Element {
                                 div { key: "{item.id}", class: "px-4 py-4 sm:px-5",
                                     div { class: "flex items-start justify-between gap-3",
                                         span { class: "{item.activity_type.badge_class()}",
-                                            span { "{item.activity_type.icon()}" }
+                                            ActivityIcon { kind: item.activity_type.clone(), size: 14 }
                                             "{item.activity_type.label()}"
                                         }
                                         span { class: "shrink-0 text-xs font-medium text-gray-400", "{item.date}" }

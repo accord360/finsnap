@@ -1,5 +1,6 @@
 use crate::{api, components::page_header::PageHeader, models::Friend, state::AppState, theme};
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{CircleCheck as CircleCheckIcon, Scale as ScaleIcon};
 
 /// Balances page: shows the net position with every user you have a balance
 /// relationship with — either they owe you, or you owe them. Replaces the old
@@ -49,7 +50,7 @@ pub fn Balances() -> Element {
 
                 if friends.is_empty() {
                     div { class: "{theme::CARD} py-16 text-center",
-                        p { class: "text-4xl mb-3", "⚖️" }
+                        div { class: "mb-3 flex justify-center", ScaleIcon { size: 40, class: "text-gray-300" } }
                         p { class: "text-gray-500 font-medium", "No balances yet" }
                         p { class: "text-sm text-gray-400 mt-1", "Add an expense to start tracking balances" }
                     }
@@ -81,7 +82,7 @@ pub fn Balances() -> Element {
                     // All settled
                     if owes_you.is_empty() && you_owe.is_empty() {
                         div { class: "{theme::CARD} py-12 text-center",
-                            p { class: "text-3xl mb-2", "✅" }
+                            div { class: "mb-2 flex justify-center", CircleCheckIcon { size: 36, class: "text-emerald-500" } }
                             p { class: "text-gray-500 font-medium", "All settled up" }
                             p { class: "text-sm text-gray-400 mt-1", "You don't owe anyone and nobody owes you" }
                         }

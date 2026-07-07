@@ -1,15 +1,42 @@
 [application]
 
+# Human-facing app name. Note: dx 0.7 derives the *mobile* bundle display name
+# from the crate name (finsnap-ui -> "FinsnapUi") and ignores this, so the
+# Android/iOS home-screen names are set to "FinSnap" via the apply-*-icon.sh
+# scripts instead. This still names the desktop window.
+name = "FinSnap"
+
 # Reverse-DNS app identifier, shared by both mobile targets:
 # iOS CFBundleIdentifier and Android applicationId. Android package segments
 # can't contain hyphens/underscores, so this must not be the crate name.
 [bundle]
 identifier = "com.awwwkshay.finsnap"
 
+# `bundle.icon` only drives DESKTOP icons (macOS/Windows/Linux). The bundler
+# picks the right container per platform: `.icns` for macOS, `.ico` for Windows,
+# and the PNGs for Linux. `AppIcon.icns` was built with `iconutil` from the
+# `icon-mac-*` set; `finsnap.ico` packs 16–256px PNGs.
+#
+# NOTE: dx 0.7 does NOT wire mobile app icons at all — it ignores this key for
+# both Android and iOS and rewrites those bundles on every build:
+#   * Android: hardcodes the default `ic_launcher`. Our icon is installed into the
+#     Gradle `debug` source set by `scripts/apply-android-icon.sh`.
+#   * iOS: builds the .app with no AppIcon/Assets.car. Our icon is compiled with
+#     `actool` and injected into the .app by `scripts/apply-ios-icon.sh`.
+# Run the matching script once after `dx serve --platform android|ios`.
+icon = [
+    "assets/app/AppIcon.icns",
+    "assets/app/finsnap.ico",
+    "assets/app/icon-mac-512x512@2x.png",
+    "assets/app/icon-mac-256x256.png",
+    "assets/app/icon-mac-128x128.png",
+    "assets/app/icon-mac-32x32.png",
+]
+
 [web.app]
 
-# HTML title tag content
-title = "finsnap-ui"
+# HTML title tag content (browser tab / root document title)
+title = "FinSnap"
 
 # include `assets` in web platform
 [web.resource]

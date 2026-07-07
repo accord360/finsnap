@@ -1,4 +1,5 @@
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{Scale as ScaleIcon, ScrollText as ScrollTextIcon, Users as UsersIcon};
 
 use crate::auth::{AuthSession, AuthState};
 use crate::{api, oauth, theme};
@@ -178,9 +179,9 @@ pub fn Landing() -> Element {
                         "Track shared bills, settle up in a tap, and always know who owes what — whether it's rent, a road trip, or last night's dinner."
                     }
                     div { class: "mt-8 space-y-3",
-                        Feature { icon: "🧾", text: "Add expenses and split them any way you like" }
-                        Feature { icon: "👥", text: "Organise costs into groups with friends" }
-                        Feature { icon: "⚖️", text: "See balances update in real time" }
+                        Feature { icon: rsx! { ScrollTextIcon { size: 20, class: "text-white/90" } }, text: "Add expenses and split them any way you like" }
+                        Feature { icon: rsx! { UsersIcon { size: 20, class: "text-white/90" } }, text: "Organise costs into groups with friends" }
+                        Feature { icon: rsx! { ScaleIcon { size: 20, class: "text-white/90" } }, text: "See balances update in real time" }
                     }
                 }
                 p { class: "text-white/60 text-sm", "Made for people who'd rather stay friends." }
@@ -368,10 +369,10 @@ pub fn Landing() -> Element {
 }
 
 #[component]
-fn Feature(icon: &'static str, text: &'static str) -> Element {
+fn Feature(icon: Element, text: &'static str) -> Element {
     rsx! {
         div { class: "flex items-center gap-3",
-            span { class: "text-lg", "{icon}" }
+            {icon}
             span { class: "text-white/90 text-sm", "{text}" }
         }
     }

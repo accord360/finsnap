@@ -60,10 +60,21 @@ impl SmtpConfig {
 /// an internal error so the caller knows delivery didn't happen.
 pub async fn send_otp(smtp: &Option<SmtpConfig>, to: &str, otp: &str) -> AppResult<()> {
     let Some(cfg) = smtp else {
+        // Dev fallback: print the code to the console so flows are testable
+        // without a mail provider. In release builds we must NOT log the OTP
+        // value — tracing is exported to OTLP/Jaeger, where the code would be
+        // recoverable for its entire validity window by anyone with trace
+        // access. Production requires a configured SMTP server instead.
+        #[cfg(debug_assertions)]
         tracing::warn!(
             email = to,
             otp,
             "SMTP not configured; logging OTP instead of emailing (dev only)"
+        );
+        #[cfg(not(debug_assertions))]
+        tracing::warn!(
+            email = to,
+            "SMTP not configured; OTP not delivered — production requires SMTP"
         );
         return Ok(());
     };

@@ -6,6 +6,10 @@ use crate::{
     theme, Route,
 };
 use dioxus::prelude::*;
+use dioxus_icons::lucide::{
+    ChevronRight as ChevronRightIcon, Scale as ScaleIcon, ScrollText as ScrollTextIcon,
+    Settings as SettingsIcon,
+};
 
 #[component]
 pub fn Profile() -> Element {
@@ -64,9 +68,9 @@ pub fn Profile() -> Element {
                     }
 
                     div { class: "surface-list",
-                        ActionLink { to: Route::Settings {}, icon: "⚙️", title: "Settings", subtitle: "Preferences and account controls" }
-                        ActionLink { to: Route::Activity {}, icon: "📋", title: "Activity", subtitle: "Recent expense and settlement history" }
-                        ActionLink { to: Route::Balances {}, icon: "⚖️", title: "Balances", subtitle: "What you're owed and what you owe" }
+                        ActionLink { to: Route::Settings {}, icon: rsx! { SettingsIcon { size: 20 } }, title: "Settings", subtitle: "Preferences and account controls" }
+                        ActionLink { to: Route::Activity {}, icon: rsx! { ScrollTextIcon { size: 20 } }, title: "Activity", subtitle: "Recent expense and settlement history" }
+                        ActionLink { to: Route::Balances {}, icon: rsx! { ScaleIcon { size: 20 } }, title: "Balances", subtitle: "What you're owed and what you owe" }
                     }
                 }
 
@@ -103,22 +107,17 @@ fn Metric(label: String, value: String) -> Element {
 }
 
 #[component]
-fn ActionLink(
-    to: Route,
-    icon: &'static str,
-    title: &'static str,
-    subtitle: &'static str,
-) -> Element {
+fn ActionLink(to: Route, icon: Element, title: &'static str, subtitle: &'static str) -> Element {
     rsx! {
         Link {
             to,
             class: "flex items-center gap-3 px-4 py-4 transition-colors hover:bg-gray-50 sm:px-5",
-            div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-lg", "{icon}" }
+            div { class: "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600", {icon} }
             div { class: "min-w-0 flex-1",
                 p { class: "text-sm font-semibold text-gray-900", "{title}" }
                 p { class: "mt-0.5 truncate text-xs text-gray-400", "{subtitle}" }
             }
-            span { class: "text-gray-300", "›" }
+            ChevronRightIcon { size: 18, class: "text-gray-300" }
         }
     }
 }

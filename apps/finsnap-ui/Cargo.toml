@@ -28,16 +28,18 @@ getrandom = { version = "0.2", features = ["js"] }
 web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "MediaQueryList"] }
 
 # Native (desktop + mobile) OAuth uses the RFC 8252 loopback flow in oauth.rs:
-# a local TcpListener for the redirect, and random/hashing for PKCE. The token
-# exchange happens on the server, so the app makes no HTTPS calls itself (the
-# API is plain http) — hence no TLS backend here, which also keeps `ring`/the
-# Android NDK out of the mobile build.
+# a local TcpListener for the redirect, and random/hashing for PKCE.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["net", "io-util"] }
 getrandom = "0.2"
 sha2 = "0.10"
 base64 = "0.22"
 urlencoding = "2.1"
+# TLS backend so native builds (desktop/mobile) can call an HTTPS API — e.g. an
+# API exposed over an `ngrok` tunnel, which forces HTTPS. Features union with the
+# base `reqwest` (json) from [dependencies]. rustls avoids OpenSSL; on wasm the
+# browser's fetch handles TLS, so the web build never pulls in rustls/`ring`.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # Auto-opening the system browser for sign-in is desktop-only for now; mobile
 # falls back to the manual link in the UI (see oauth::native::open_browser).

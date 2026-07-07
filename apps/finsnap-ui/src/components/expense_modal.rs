@@ -1,4 +1,5 @@
 use crate::{
+    components::icons::CategoryIcon,
     models::ExpenseCategory,
     state::{AppState, ModalState},
 };
@@ -385,7 +386,7 @@ pub fn ExpenseModal() -> Element {
                                             r#type: "button",
                                             class: cls,
                                             onclick: move |_| category_idx.set(i2),
-                                            span { "{cat.icon()}" }
+                                            CategoryIcon { category: cat.clone(), size: 16 }
                                             span { "{cat.label()}" }
                                         }
                                     }

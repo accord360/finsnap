@@ -1,5 +1,6 @@
 use crate::state::AppState;
 use dioxus::prelude::*;
+use dioxus_icons::lucide::TriangleAlert as TriangleAlertIcon;
 
 const EMOJIS: &[&str] = &["🏠", "✈️", "🍱", "🚗", "🎬", "🏕️", "🎓", "💼", "🏋️", "🎮"];
 
@@ -123,8 +124,9 @@ pub fn GroupModal(on_close: EventHandler<()>) -> Element {
                         p { class: "text-xs text-red-500 mb-3", "{err}" }
                     }
                     if !has_user {
-                        p { class: "text-xs text-amber-600 mb-3",
-                            "⚠️ No user account found. Groups won't be saved until a user exists."
+                        p { class: "flex items-center gap-1.5 text-xs text-amber-600 mb-3",
+                            TriangleAlertIcon { size: 14, class: "shrink-0" }
+                            "No user account found. Groups won't be saved until a user exists."
                         }
                     }
                     div { class: "flex gap-3 sm:justify-end",

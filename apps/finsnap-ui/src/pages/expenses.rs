@@ -1,11 +1,13 @@
 use crate::{
-    components::page_header::PageHeader,
+    components::{icons::CategoryIcon, page_header::PageHeader},
     models::Expense,
     state::{expense_effect_for_user, payer_names, AppState},
     Route,
 };
 use dioxus::prelude::*;
-use dioxus_icons::lucide::{Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon};
+use dioxus_icons::lucide::{
+    Pencil as PencilIcon, Plus as PlusIcon, Receipt as ReceiptIcon, Trash2 as TrashIcon,
+};
 
 #[derive(Clone, PartialEq)]
 enum Filter {
@@ -74,7 +76,7 @@ pub fn Expenses() -> Element {
             div { class: "bg-white rounded-xl border border-gray-100 shadow-sm",
                 if filtered.is_empty() {
                     div { class: "px-5 py-16 text-center",
-                        p { class: "text-4xl mb-3", "💸" }
+                        div { class: "mb-3 flex justify-center", ReceiptIcon { size: 40, class: "text-gray-300" } }
                         p { class: "text-gray-500 font-medium", "No expenses" }
                     }
                 } else {
@@ -88,8 +90,8 @@ pub fn Expenses() -> Element {
                                     div { class: "flex flex-col gap-3 px-4 sm:px-5 py-4 group sm:flex-row sm:items-center sm:justify-between",
                                         key: "{eid}",
                                         div { class: "flex items-center gap-3 sm:gap-4 min-w-0",
-                                            div { class: "w-11 h-11 rounded-xl bg-gray-100 flex items-center justify-center text-xl flex-shrink-0",
-                                                "{expense.category.icon()}"
+                                            div { class: "w-11 h-11 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 flex-shrink-0",
+                                                CategoryIcon { category: expense.category.clone(), size: 22 }
                                             }
                                             div { class: "min-w-0",
                                                 p { class: "font-medium text-gray-900 truncate", "{expense.description}" }

@@ -2,8 +2,13 @@ use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
 async fn main() {
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    dotenvy::from_path(format!("{manifest_dir}/.env")).ok();
+    // Release builds must get DATABASE_URL from the real environment (e.g. the
+    // container's env); only load a local `.env` in debug or when explicitly
+    // opted in. See `main.rs` for the rationale.
+    if cfg!(debug_assertions) || std::env::var("LOAD_DOTENV").as_deref() == Ok("1") {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        dotenvy::from_path(format!("{manifest_dir}/.env")).ok();
+    }
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let pool = PgPoolOptions::new()

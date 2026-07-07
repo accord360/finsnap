@@ -1,5 +1,5 @@
 use crate::{
-    components::page_layout::PageLayout,
+    components::{icons::ActivityIcon, page_layout::PageLayout},
     models::{amount_color, fmt_amount},
     state::AppState,
     Route,
@@ -77,8 +77,8 @@ pub fn Dashboard() -> Element {
                             div { class: "flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5",
                                 key: "{item.id}",
                                 div { class: "flex items-center gap-3 min-w-0",
-                                    div { class: "w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-base flex-shrink-0",
-                                        "{item.activity_type.icon()}"
+                                    div { class: "w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 flex-shrink-0",
+                                        ActivityIcon { kind: item.activity_type.clone(), size: 18 }
                                     }
                                     div { class: "min-w-0",
                                         p { class: "text-sm font-medium text-gray-900 truncate", "{item.description}" }

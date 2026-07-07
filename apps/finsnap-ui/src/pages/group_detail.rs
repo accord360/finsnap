@@ -1,9 +1,13 @@
 use crate::{
+    components::icons::CategoryIcon,
     state::{expense_effect_for_user, payer_names, AppState, NON_GROUP_EXPENSES_GROUP_ID},
     Route,
 };
 use dioxus::prelude::*;
-use dioxus_icons::lucide::{Pencil as PencilIcon, Trash2 as TrashIcon};
+use dioxus_icons::lucide::{
+    ChevronRight as ChevronRightIcon, Pencil as PencilIcon, Receipt as ReceiptIcon,
+    Trash2 as TrashIcon,
+};
 
 #[component]
 pub fn GroupDetail(id: u32) -> Element {
@@ -27,7 +31,7 @@ pub fn GroupDetail(id: u32) -> Element {
             // Breadcrumb
             div { class: "flex items-center gap-2 text-sm text-gray-400 mb-6",
                 Link { to: Route::Groups {}, class: "hover:text-gray-600", "Groups" }
-                span { "›" }
+                ChevronRightIcon { size: 14, class: "text-gray-300" }
                 span { class: "text-gray-700 font-medium", "{group.name}" }
             }
 
@@ -138,7 +142,7 @@ pub fn GroupDetail(id: u32) -> Element {
                 }
                 if expenses.is_empty() {
                     div { class: "px-5 py-12 text-center",
-                        p { class: "text-4xl mb-3", "🧾" }
+                        div { class: "mb-3 flex justify-center", ReceiptIcon { size: 40, class: "text-gray-300" } }
                         p { class: "text-gray-500 font-medium", "No expenses yet" }
                         p { class: "text-sm text-gray-400 mt-1", "Add the first expense for this group" }
                     }
@@ -153,8 +157,8 @@ pub fn GroupDetail(id: u32) -> Element {
                                     div { class: "flex flex-col gap-3 px-4 sm:px-5 py-4 group sm:flex-row sm:items-center sm:justify-between",
                                         key: "{eid}",
                                         div { class: "flex items-center gap-3 min-w-0",
-                                            div { class: "w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center text-lg flex-shrink-0",
-                                                "{expense.category.icon()}"
+                                            div { class: "w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center text-gray-600 flex-shrink-0",
+                                                CategoryIcon { category: expense.category.clone(), size: 20 }
                                             }
                                             div { class: "min-w-0",
                                                 p { class: "font-medium text-gray-900 text-sm truncate", "{expense.description}" }

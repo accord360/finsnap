@@ -35,10 +35,16 @@ pub async fn verify_id_token(id_token: &str, client_id: &str) -> AppResult<Googl
 
     let raw = reqwest::get(&url)
         .await
-        .map_err(|e| AppError::Unauthorized(format!("google tokeninfo request failed: {e}")))?
+        .map_err(|e| {
+            tracing::warn!(error = %e, "google tokeninfo request failed");
+            AppError::Unauthorized("google authentication failed".into())
+        })?
         .json::<GoogleTokenInfoRaw>()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("invalid google tokeninfo response: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "invalid google tokeninfo response");
+            AppError::Unauthorized("google authentication failed".into())
+        })?;
 
     if raw.aud != client_id {
         return Err(AppError::Unauthorized(
@@ -94,20 +100,27 @@ pub async fn exchange_code(
         .form(&params)
         .send()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("google token exchange failed: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "google token exchange request failed");
+            AppError::Unauthorized("google authentication failed".into())
+        })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let detail = response.text().await.unwrap_or_default();
-        return Err(AppError::Unauthorized(format!(
-            "google token exchange failed ({status}): {detail}"
-        )));
+        // Log Google's error body server-side only — never echo it to the client,
+        // it can contain details that aid token-tampering attempts.
+        tracing::warn!(%status, detail, "google token exchange failed");
+        return Err(AppError::Unauthorized("google authentication failed".into()));
     }
 
     let token = response
         .json::<GoogleTokenResponse>()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("invalid google token response: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "invalid google token response");
+            AppError::Unauthorized("google authentication failed".into())
+        })?;
 
     Ok(token.access_token)
 }
@@ -128,10 +141,16 @@ pub async fn verify_access_token(access_token: &str) -> AppResult<GoogleUserInfo
         .bearer_auth(access_token)
         .send()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("google userinfo request failed: {e}")))?
+        .map_err(|e| {
+            tracing::warn!(error = %e, "google userinfo request failed");
+            AppError::Unauthorized("google authentication failed".into())
+        })?
         .json::<GoogleUserInfoRaw>()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("invalid google userinfo response: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "invalid google userinfo response");
+            AppError::Unauthorized("google authentication failed".into())
+        })?;
 
     Ok(GoogleUserInfo {
         sub: raw.id,

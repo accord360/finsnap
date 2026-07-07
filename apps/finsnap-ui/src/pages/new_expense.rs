@@ -1,5 +1,6 @@
 use crate::{
     api,
+    components::icons::CategoryIcon,
     models::{Expense, ExpenseCategory, ExpensePayment, ExpenseSplit, User},
     state::{AppState, NON_GROUP_EXPENSES_GROUP_ID},
     theme, Route,
@@ -311,7 +312,7 @@ pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) ->
                                     for (idx, cat) in categories.iter().enumerate() {
                                         ModePill {
                                             label: cat.label(),
-                                            icon: cat.icon(),
+                                            icon: rsx! { CategoryIcon { category: cat.clone(), size: 16 } },
                                             active: category_idx() == idx,
                                             onclick: move |_| category_idx.set(idx),
                                         }
@@ -481,17 +482,20 @@ fn SegButton(label: &'static str, active: bool, onclick: EventHandler<MouseEvent
 #[component]
 fn ModePill(
     label: &'static str,
-    icon: &'static str,
+    icon: Element,
     active: bool,
     onclick: EventHandler<MouseEvent>,
 ) -> Element {
     let class = if active {
-        "rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-700"
+        "inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-700"
     } else {
-        "rounded-full border border-transparent bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600"
+        "inline-flex items-center gap-1.5 rounded-full border border-transparent bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600"
     };
     rsx! {
-        button { class, onclick: move |e| onclick.call(e), "{icon} {label}" }
+        button { class, onclick: move |e| onclick.call(e),
+            {icon}
+            "{label}"
+        }
     }
 }
 

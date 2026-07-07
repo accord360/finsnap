@@ -17,11 +17,23 @@ pub use finsnap_shared::user::{CreateUserRequest, User, UserBalances};
 
 use std::sync::OnceLock;
 
+/// Default API origin used when `FINSNAP_API_BASE` isn't set at build time.
+/// Android emulators reach the host machine via the special `10.0.2.2` address;
+/// every other target uses `localhost`.
 #[cfg(target_os = "android")]
-pub const API_BASE: &str = "http://10.0.2.2:3001";
+const DEFAULT_API_BASE: &str = "http://10.0.2.2:3001";
 
 #[cfg(not(target_os = "android"))]
-pub const API_BASE: &str = "http://localhost:3001";
+const DEFAULT_API_BASE: &str = "http://localhost:3001";
+
+/// Base URL of the finsnap-api. Override at build time with `FINSNAP_API_BASE`
+/// (baked in by `build.rs` from `.env`) so production builds can target an HTTPS
+/// origin — the JWT bearer token must never travel over plaintext HTTP, which
+/// would expose it to network MITM.
+pub const API_BASE: &str = match option_env!("FINSNAP_API_BASE") {
+    Some(v) => v,
+    None => DEFAULT_API_BASE,
+};
 
 /// Shared HTTP client. `reqwest` uses the browser `fetch` API on wasm and
 /// hyper/tokio on native, so this same code path works on web, desktop and

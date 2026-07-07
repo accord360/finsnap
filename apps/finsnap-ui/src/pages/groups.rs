@@ -5,7 +5,9 @@ use crate::{
     Route,
 };
 use dioxus::prelude::*;
-use dioxus_icons::lucide::{Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon};
+use dioxus_icons::lucide::{
+    Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon, Users as UsersIcon,
+};
 
 #[component]
 pub fn Groups() -> Element {
@@ -33,7 +35,7 @@ pub fn Groups() -> Element {
             div { class: "page-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8",
             if groups.is_empty() {
                 div { class: "flex flex-col items-center justify-center py-24 text-center",
-                    p { class: "text-5xl mb-4", "👥" }
+                    UsersIcon { size: 48, class: "text-gray-300 mb-4" }
                     p { class: "text-gray-500 font-medium text-lg mb-1", "No groups yet" }
                     p { class: "text-gray-400 text-sm mb-6", "Create a group to split expenses with friends" }
                     Link {

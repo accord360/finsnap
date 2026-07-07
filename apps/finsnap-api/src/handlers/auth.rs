@@ -116,18 +116,18 @@ pub async fn email_signup(
             .bind(&email)
             .fetch_optional(&state.db)
             .await?;
-    if let Some((_, password_hash)) = existing {
-        let msg = if password_hash.is_some() {
-            "a user already exists with this email".to_string()
-        } else {
-            "a user already exists with this email and has no password; verify email to set a password"
-                .to_string()
-        };
-        return Err(AppError::BadRequest(msg));
+    if existing.is_some() {
+        // Uniform message — never reveal whether the account has a password.
+        return Err(AppError::BadRequest(
+            "a user already exists with this email".into(),
+        ));
     }
 
     let hash = bcrypt::hash(&req.password, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash password: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt password hash failed");
+            AppError::Internal("password hashing failed".into())
+        })?;
 
     let user = sqlx::query_as::<_, crate::models::user::User>(
         "INSERT INTO users (name, email, password_hash)
@@ -182,7 +182,10 @@ pub async fn start_password_setup(
 
     let otp = generate_otp();
     let otp_hash = bcrypt::hash(&otp, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash otp: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt otp hash failed");
+            AppError::Internal("otp hashing failed".into())
+        })?;
     let expires_at = chrono::Utc::now() + chrono::Duration::minutes(10);
 
     sqlx::query(
@@ -226,7 +229,7 @@ pub async fn confirm_password_setup(
             .await?;
     let Some((otp_hash, expires_at)) = row else {
         return Err(AppError::Unauthorized(
-            "verification code is missing or expired".into(),
+            "invalid or expired verification code".into(),
         ));
     };
     if expires_at < chrono::Utc::now() {
@@ -234,17 +237,20 @@ pub async fn confirm_password_setup(
             .bind(&email)
             .execute(&state.db)
             .await?;
-        return Err(AppError::Unauthorized("verification code expired".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     let otp_ok = bcrypt::verify(otp, &otp_hash)
-        .map_err(|_| AppError::Unauthorized("invalid verification code".into()))?;
+        .map_err(|_| AppError::Unauthorized("invalid or expired verification code".into()))?;
     if !otp_ok {
-        return Err(AppError::Unauthorized("invalid verification code".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     let password_hash = bcrypt::hash(&req.password, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash password: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt password hash failed");
+            AppError::Internal("password hashing failed".into())
+        })?;
 
     let user = sqlx::query_as::<_, crate::models::user::User>(
         "UPDATE users
@@ -304,7 +310,10 @@ pub async fn start_password_reset(
 
     let otp = generate_otp();
     let otp_hash = bcrypt::hash(&otp, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash otp: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt otp hash failed");
+            AppError::Internal("otp hashing failed".into())
+        })?;
     let expires_at = chrono::Utc::now() + chrono::Duration::minutes(10);
 
     sqlx::query(
@@ -360,7 +369,7 @@ pub async fn confirm_password_reset(
             .await?;
     let Some((otp_hash, expires_at)) = row else {
         return Err(AppError::Unauthorized(
-            "verification code is missing or expired".into(),
+            "invalid or expired verification code".into(),
         ));
     };
     if expires_at < chrono::Utc::now() {
@@ -368,17 +377,20 @@ pub async fn confirm_password_reset(
             .bind(&email)
             .execute(&state.db)
             .await?;
-        return Err(AppError::Unauthorized("verification code expired".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     let otp_ok = bcrypt::verify(otp, &otp_hash)
-        .map_err(|_| AppError::Unauthorized("invalid verification code".into()))?;
+        .map_err(|_| AppError::Unauthorized("invalid or expired verification code".into()))?;
     if !otp_ok {
-        return Err(AppError::Unauthorized("invalid verification code".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     let password_hash = bcrypt::hash(&req.password, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash password: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt password hash failed");
+            AppError::Internal("password hashing failed".into())
+        })?;
 
     // Unlike password-setup, overwrite any existing hash — this is a reset.
     let user = sqlx::query_as::<_, crate::models::user::User>(
@@ -487,7 +499,10 @@ pub async fn start_email_change(
 
     let otp = generate_otp();
     let otp_hash = bcrypt::hash(&otp, bcrypt::DEFAULT_COST)
-        .map_err(|e| AppError::BadRequest(format!("failed to hash otp: {e}")))?;
+        .map_err(|e| {
+            tracing::error!(error = %e, "bcrypt otp hash failed");
+            AppError::Internal("otp hashing failed".into())
+        })?;
     let expires_at = chrono::Utc::now() + chrono::Duration::minutes(10);
 
     sqlx::query(
@@ -529,7 +544,7 @@ pub async fn confirm_email_change(
             .await?;
     let Some((otp_hash, expires_at)) = row else {
         return Err(AppError::Unauthorized(
-            "verification code is missing or expired".into(),
+            "invalid or expired verification code".into(),
         ));
     };
     if expires_at < chrono::Utc::now() {
@@ -537,13 +552,13 @@ pub async fn confirm_email_change(
             .bind(&new_email)
             .execute(&state.db)
             .await?;
-        return Err(AppError::Unauthorized("verification code expired".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     let otp_ok = bcrypt::verify(otp, &otp_hash)
-        .map_err(|_| AppError::Unauthorized("invalid verification code".into()))?;
+        .map_err(|_| AppError::Unauthorized("invalid or expired verification code".into()))?;
     if !otp_ok {
-        return Err(AppError::Unauthorized("invalid verification code".into()));
+        return Err(AppError::Unauthorized("invalid or expired verification code".into()));
     }
 
     // Apply the change. A race can still make the email taken between start and
@@ -586,6 +601,14 @@ fn generate_otp() -> String {
     format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000)
 }
 
+/// A valid cost-12 bcrypt hash of a random secret, used to equalise login
+/// timing when the supplied email doesn't exist (so a no-row response takes the
+/// same ~cost-12 time as a real password verify). It is verified at test time to
+/// (a) parse as a real bcrypt hash and (b) never return `Ok(true)`. Never use
+/// it for an actual account.
+const DUMMY_BCRYPT_HASH: &str =
+    "$2b$12$oUa7sVUAZ3b.EjTmSAqMNeuL4t01yS3glYtX.2N3UXK4GEKpWPUYy";
+
 // ── Email / password login ────────────────────────────────────────────────────
 
 pub async fn email_login(
@@ -604,10 +627,25 @@ pub async fn email_login(
     // Use a uniform error so we don't leak whether the email exists.
     let invalid = || AppError::Unauthorized("invalid email or password".into());
 
-    let row = row.ok_or_else(invalid)?;
-    let hash = row.password_hash.as_deref().ok_or_else(invalid)?;
+    // Equalise timing: always run a bcrypt verify, even when the account is
+    // missing or has no password, so a no-row response takes the same ~cost-12
+    // time as a real one. This closes the email-enumeration timing oracle that
+    // would otherwise let an attacker distinguish existing from non-existent
+    // addresses by response latency. `DUMMY_BCRYPT_HASH` never matches a real
+    // password, and even if it did, `row` is `None` so login is still refused.
+    let (stored_hash, row) = match row {
+        Some(r) if r.password_hash.is_some() => (r.password_hash.clone(), Some(r)),
+        _ => (Some(DUMMY_BCRYPT_HASH.to_string()), None),
+    };
 
-    let ok = bcrypt::verify(&req.password, hash).map_err(|_| invalid())?;
+    let ok = match stored_hash.as_deref() {
+        Some(hash) => bcrypt::verify(&req.password, hash).unwrap_or(false),
+        None => false,
+    };
+
+    let Some(row) = row else {
+        return Err(invalid());
+    };
     if !ok {
         return Err(invalid());
     }
@@ -626,6 +664,29 @@ pub async fn email_login(
             avatar_url: row.avatar_url,
         }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dummy hash must (a) parse as a real bcrypt hash so the KDF actually
+    /// runs during login timing equalisation, and (b) never verify `true` for
+    /// any password. If this breaks (e.g. the constant got corrupted), the
+    /// timing-equalisation would silently no-op — this test catches that.
+    #[test]
+    fn dummy_bcrypt_hash_is_valid_and_never_matches() {
+        let res = bcrypt::verify("any-password", DUMMY_BCRYPT_HASH);
+        assert!(res.is_ok(), "dummy hash must be parseable, got: {res:?}");
+        assert!(
+            !res.unwrap(),
+            "dummy hash must never verify true for an arbitrary password"
+        );
+        assert!(
+            !bcrypt::verify("a-different-guess", DUMMY_BCRYPT_HASH).unwrap(),
+            "dummy hash must never verify true"
+        );
+    }
 }
 
 // ── Facebook / Meta login ─────────────────────────────────────────────────────

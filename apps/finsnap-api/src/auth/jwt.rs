@@ -40,22 +40,35 @@ pub fn encode_token(user_id: Uuid, secret: &str) -> AppResult<String> {
         &claims,
         &EncodingKey::from_secret(secret.as_bytes()),
     )
-    .map_err(|e| AppError::Unauthorized(format!("failed to create token: {e}")))
+    .map_err(|e| {
+        // Signing failures are server-side faults (bad key, etc.); never expose
+        // jsonwebtoken internals to the caller.
+        tracing::error!(error = %e, "failed to sign jwt");
+        AppError::Internal("token signing failed".into())
+    })
 }
 
 /// Verify a JWT's signature and expiry, returning the user id from its `sub`
 /// claim. This is how the server establishes *who* is calling — never trust a
 /// user id supplied in the path or query string.
 pub fn decode_token(token: &str, secret: &str) -> AppResult<Uuid> {
+    // A generic "invalid token" is returned for every failure (bad signature,
+    // expired, malformed) so an attacker can't distinguish failure modes from
+    // the response. The precise reason is logged at debug level server-side.
     let data = decode::<Claims>(
         token,
         &DecodingKey::from_secret(secret.as_bytes()),
         &Validation::new(Algorithm::HS256), // validates the `exp` claim by default
     )
-    .map_err(|e| AppError::Unauthorized(format!("invalid token: {e}")))?;
+    .map_err(|e| {
+        tracing::debug!(error = %e, "jwt validation failed");
+        AppError::Unauthorized("invalid token".into())
+    })?;
 
-    Uuid::parse_str(&data.claims.sub)
-        .map_err(|e| AppError::Unauthorized(format!("invalid token subject: {e}")))
+    Uuid::parse_str(&data.claims.sub).map_err(|e| {
+        tracing::debug!(error = %e, "jwt subject parse failed");
+        AppError::Unauthorized("invalid token".into())
+    })
 }
 
 #[cfg(test)]

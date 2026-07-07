@@ -1,8 +1,27 @@
 FROM rust:1-slim AS builder
 
 WORKDIR /app
-COPY . .
-RUN cargo build --release -p finsnap-api --bin db_migrate
+
+# Build ONLY the `db_migrate` binary from the finsnap-api package, using its own
+# manifest as the build root. This avoids copying the finsnap-ui workspace
+# member entirely (its manifest would otherwise need src/ present to parse) and
+# keeps the build context minimal.
+#
+# SECURITY: never `COPY . .` — the repo root contains `apps/finsnap-api/.env`
+# with live secrets, which would land in the builder layer's history and leak
+# via `docker history` / `docker save`. `.dockerignore` also excludes all `.env`
+# files as defense in depth. Only the files needed to compile db_migrate are
+# copied: the api + shared manifests, source, migrations, and the lockfile for
+# reproducible dependency pinning.
+COPY apps/finsnap-api/Cargo.toml ./apps/finsnap-api/Cargo.toml
+COPY apps/finsnap-api/migrations ./apps/finsnap-api/migrations
+COPY apps/finsnap-api/src ./apps/finsnap-api/src
+COPY packages/finsnap-shared/Cargo.toml ./packages/finsnap-shared/Cargo.toml
+COPY packages/finsnap-shared/src ./packages/finsnap-shared/src
+# Pin deps with the workspace lockfile (becomes apps/finsnap-api/Cargo.lock).
+COPY Cargo.lock ./apps/finsnap-api/Cargo.lock
+
+RUN cargo build --release --manifest-path apps/finsnap-api/Cargo.toml --bin db_migrate
 
 FROM debian:bookworm-slim
 

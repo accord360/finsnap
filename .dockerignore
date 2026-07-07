@@ -4,3 +4,16 @@ target
 .codex
 **/.DS_Store
 **/node_modules
+
+# Secrets — must NEVER enter an image layer. .env.example is harmless (placeholders only).
+.env
+**/.env
+**/.env.*
+**/.env.local
+!**/.env.example
+
+# Private keys / certificates that could be sitting next to the repo.
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx

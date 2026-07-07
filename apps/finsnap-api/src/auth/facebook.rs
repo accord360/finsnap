@@ -61,20 +61,26 @@ pub async fn exchange_code(
         ])
         .send()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("facebook token exchange failed: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "facebook token exchange request failed");
+            AppError::Unauthorized("facebook authentication failed".into())
+        })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let detail = response.text().await.unwrap_or_default();
-        return Err(AppError::Unauthorized(format!(
-            "facebook token exchange failed ({status}): {detail}"
-        )));
+        // Log Meta's error body server-side only — never echo it to the client.
+        tracing::warn!(%status, detail, "facebook token exchange failed");
+        return Err(AppError::Unauthorized("facebook authentication failed".into()));
     }
 
     let token = response
         .json::<FacebookTokenResponse>()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("invalid facebook token response: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "invalid facebook token response");
+            AppError::Unauthorized("facebook authentication failed".into())
+        })?;
 
     Ok(token.access_token)
 }
@@ -86,10 +92,16 @@ pub async fn verify_access_token(access_token: &str) -> AppResult<FacebookUserIn
 
     let info = reqwest::get(&url)
         .await
-        .map_err(|e| AppError::Unauthorized(format!("facebook graph request failed: {e}")))?
+        .map_err(|e| {
+            tracing::warn!(error = %e, "facebook graph request failed");
+            AppError::Unauthorized("facebook authentication failed".into())
+        })?
         .json::<FacebookUserInfo>()
         .await
-        .map_err(|e| AppError::Unauthorized(format!("invalid facebook response: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(error = %e, "invalid facebook response");
+            AppError::Unauthorized("facebook authentication failed".into())
+        })?;
 
     Ok(info)
 }

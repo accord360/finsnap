@@ -5,8 +5,14 @@ use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
 async fn main() {
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    dotenvy::from_path(format!("{manifest_dir}/.env")).ok();
+    // Only load a local `.env` in debug builds (or when explicitly opted in with
+    // `LOAD_DOTENV=1`). Release/production builds must receive all config from
+    // real environment variables — a stray `.env` shipped next to the binary
+    // could otherwise silently supply weak dev defaults (e.g. `JWT_SECRET`).
+    if cfg!(debug_assertions) || std::env::var("LOAD_DOTENV").as_deref() == Ok("1") {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        dotenvy::from_path(format!("{manifest_dir}/.env")).ok();
+    }
 
     let otlp_endpoint =
         std::env::var("OTLP_ENDPOINT").unwrap_or_else(|_| "http://localhost:4317".to_string());
@@ -16,6 +22,7 @@ async fn main() {
     let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    validate_jwt_secret(&jwt_secret);
     let google_client_id = std::env::var("GOOGLE_CLIENT_ID").expect("GOOGLE_CLIENT_ID must be set");
     let google_desktop_client_id = std::env::var("GOOGLE_DESKTOP_CLIENT_ID").unwrap_or_default();
     let google_desktop_client_secret =
@@ -59,12 +66,43 @@ async fn main() {
 
     tracing::info!(%otlp_endpoint, "listening on http://{addr}");
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .unwrap();
+    if let Err(e) = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await {
+        tracing::error!(error = %e, "axum::serve failed");
+    }
 
     finsnap_api::telemetry::shutdown(tracer_provider);
+}
+
+/// Refuse to start with a JWT secret that is too short or matches a known-weak
+/// default. A forgeable signing key lets any caller mint tokens for any user.
+///
+/// In debug builds we only warn (so local dev with a short `.env` secret still
+/// works); release builds hard-fail so production cannot accidentally ship with
+/// `dev-secret-change-in-production`.
+fn validate_jwt_secret(secret: &str) {
+    const KNOWN_WEAK: &[&str] = &[
+        "dev-secret-change-in-production",
+        "change-me-use-openssl-rand-hex-32",
+        "test-secret",
+        "secret",
+        "changeme",
+    ];
+
+    let too_short = secret.len() < 32;
+    let weak_default = KNOWN_WEAK.iter().any(|w| secret.eq_ignore_ascii_case(w));
+
+    if too_short || weak_default {
+        let msg = format!(
+            "JWT_SECRET is {} — it must be at least 32 bytes of high-entropy random data \
+             (e.g. `openssl rand -hex 32`). A weak secret lets attackers forge session tokens.",
+            if too_short { "too short" } else { "a known weak default" }
+        );
+        if cfg!(debug_assertions) {
+            tracing::warn!("{msg}");
+        } else {
+            panic!("{msg}");
+        }
+    }
 }
 
 async fn shutdown_signal() {

@@ -29,16 +29,8 @@ pub enum ExpenseCategory {
 }
 
 impl ExpenseCategory {
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Self::Food => "🍔",
-            Self::Transport => "🚗",
-            Self::Utilities => "⚡",
-            Self::Entertainment => "🎬",
-            Self::Travel => "✈️",
-            Self::Other => "📦",
-        }
-    }
+    // Icons are rendered via `components::icons::CategoryIcon` (Lucide), so the
+    // UI stays on a single icon set — no emoji here.
     pub fn label(&self) -> &'static str {
         match self {
             Self::Food => "Food",
@@ -117,16 +109,7 @@ pub enum ActivityType {
 }
 
 impl ActivityType {
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Self::ExpenseAdded => "💸",
-            Self::ExpenseUpdated => "✏️",
-            Self::ExpenseDeleted => "🗑️",
-            Self::SettlementRecorded => "✅",
-            Self::GroupCreated => "👥",
-        }
-    }
-
+    // Icons are rendered via `components::icons::ActivityIcon` (Lucide).
     pub fn label(&self) -> &'static str {
         match self {
             Self::ExpenseAdded => "Add expense",

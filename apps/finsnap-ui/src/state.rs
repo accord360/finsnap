@@ -580,7 +580,8 @@ impl AppState {
 
         let updated_expense = self.expenses[index].clone();
         let updated_description = updated_expense.description.clone();
-        let updated_sub_description = payer_names(&updated_expense, &self.users, self.current_user.id);
+        let updated_sub_description =
+            payer_names(&updated_expense, &self.users, self.current_user.id);
         let updated_amount = expense_effect_for_user(&updated_expense, self.current_user.id);
 
         self.apply_expense_balance_delta(&old_expense, -1.0);

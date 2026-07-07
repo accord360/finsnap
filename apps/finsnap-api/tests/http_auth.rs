@@ -9,8 +9,8 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::header::AUTHORIZATION;
 use axum::http::{Request, StatusCode};
-use rust_decimal::Decimal;
 use finsnap_api::{AppState, auth::jwt, repositories::user_repo, router};
+use rust_decimal::Decimal;
 use tower::ServiceExt;
 use uuid::Uuid;
 

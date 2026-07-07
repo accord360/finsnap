@@ -124,7 +124,10 @@ fn cors_layer() -> CorsLayer {
         .filter_map(|s| match s.parse() {
             Ok(v) => Some(v),
             Err(_) => {
-                tracing::warn!(origin = s, "invalid origin in CORS_ALLOWED_ORIGINS, ignoring");
+                tracing::warn!(
+                    origin = s,
+                    "invalid origin in CORS_ALLOWED_ORIGINS, ignoring"
+                );
                 None
             }
         })

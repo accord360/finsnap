@@ -113,8 +113,8 @@ async fn expense_participant_checks(pool: PgPool) {
         .await
         .unwrap();
 
-    use rust_decimal::Decimal;
     use finsnap_api::dto::expense::{PaymentInput, SplitInput};
+    use rust_decimal::Decimal;
 
     let (expense, _, _) = expense_repo::create(
         &pool,
@@ -178,8 +178,8 @@ async fn expense_participant_via_group_membership(pool: PgPool) {
         .await
         .unwrap();
 
-    use rust_decimal::Decimal;
     use finsnap_api::dto::expense::{PaymentInput, SplitInput};
+    use rust_decimal::Decimal;
 
     // Owner pays, owner owes — expense is in the group.
     let (expense, _, _) = expense_repo::create(
@@ -216,8 +216,8 @@ async fn expense_participant_via_group_membership(pool: PgPool) {
 
 #[sqlx::test]
 async fn settlements_scoped_to_user(pool: PgPool) {
-    use rust_decimal::Decimal;
     use finsnap_api::repositories::settlement_repo;
+    use rust_decimal::Decimal;
 
     let a = user_repo::create(&pool, "A".into(), "a@test".into())
         .await

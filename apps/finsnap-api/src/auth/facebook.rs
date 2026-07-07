@@ -71,7 +71,9 @@ pub async fn exchange_code(
         let detail = response.text().await.unwrap_or_default();
         // Log Meta's error body server-side only — never echo it to the client.
         tracing::warn!(%status, detail, "facebook token exchange failed");
-        return Err(AppError::Unauthorized("facebook authentication failed".into()));
+        return Err(AppError::Unauthorized(
+            "facebook authentication failed".into(),
+        ));
     }
 
     let token = response

@@ -1,8 +1,9 @@
 pub use finsnap_shared::auth::{
     AuthResponse, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest,
     ConfirmPasswordSetupRequest, EmailLoginRequest, EmailSignupRequest, FacebookAuthRequest,
-    GoogleAuthRequest, StartEmailChangeRequest, StartEmailChangeResponse, StartPasswordResetResponse,
-    StartPasswordSetupRequest, StartPasswordSetupResponse, UpdateNameRequest,
+    GoogleAuthRequest, StartEmailChangeRequest, StartEmailChangeResponse,
+    StartPasswordResetResponse, StartPasswordSetupRequest, StartPasswordSetupResponse,
+    UpdateNameRequest,
 };
 pub use finsnap_shared::common::ListResponse;
 pub use finsnap_shared::expense::{

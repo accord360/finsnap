@@ -66,7 +66,10 @@ async fn main() {
 
     tracing::info!(%otlp_endpoint, "listening on http://{addr}");
 
-    if let Err(e) = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await {
+    if let Err(e) = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+    {
         tracing::error!(error = %e, "axum::serve failed");
     }
 
@@ -95,7 +98,11 @@ fn validate_jwt_secret(secret: &str) {
         let msg = format!(
             "JWT_SECRET is {} — it must be at least 32 bytes of high-entropy random data \
              (e.g. `openssl rand -hex 32`). A weak secret lets attackers forge session tokens.",
-            if too_short { "too short" } else { "a known weak default" }
+            if too_short {
+                "too short"
+            } else {
+                "a known weak default"
+            }
         );
         if cfg!(debug_assertions) {
             tracing::warn!("{msg}");

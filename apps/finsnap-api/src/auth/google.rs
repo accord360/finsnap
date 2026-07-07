@@ -111,16 +111,15 @@ pub async fn exchange_code(
         // Log Google's error body server-side only — never echo it to the client,
         // it can contain details that aid token-tampering attempts.
         tracing::warn!(%status, detail, "google token exchange failed");
-        return Err(AppError::Unauthorized("google authentication failed".into()));
+        return Err(AppError::Unauthorized(
+            "google authentication failed".into(),
+        ));
     }
 
-    let token = response
-        .json::<GoogleTokenResponse>()
-        .await
-        .map_err(|e| {
-            tracing::warn!(error = %e, "invalid google token response");
-            AppError::Unauthorized("google authentication failed".into())
-        })?;
+    let token = response.json::<GoogleTokenResponse>().await.map_err(|e| {
+        tracing::warn!(error = %e, "invalid google token response");
+        AppError::Unauthorized("google authentication failed".into())
+    })?;
 
     Ok(token.access_token)
 }

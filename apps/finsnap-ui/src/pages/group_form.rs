@@ -151,7 +151,15 @@ pub fn GroupForm(edit_group_id: Option<u32>) -> Element {
         }
 
         if let Some(group) = edit_group.clone() {
-            submit_update_group(state, saving, error, group, group_name, emoji(), selected_members);
+            submit_update_group(
+                state,
+                saving,
+                error,
+                group,
+                group_name,
+                emoji(),
+                selected_members,
+            );
         } else {
             submit_create_group(state, saving, error, group_name, emoji(), selected_members);
         }

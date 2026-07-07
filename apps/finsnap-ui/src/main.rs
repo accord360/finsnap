@@ -13,12 +13,12 @@ mod theme;
 
 use auth::AuthState;
 use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
+use dioxus_icons::lucide::{LoaderCircle, SearchX};
 use pages::{
     activity::Activity, balances::Balances, dashboard::Dashboard, expenses::Expenses,
     group_detail::GroupDetail, group_form::GroupForm, groups::Groups, landing::Landing,
     new_expense::NewExpense, profile::Profile, settings::Settings,
 };
-use dioxus_icons::lucide::{LoaderCircle, SearchX};
 use preferences::PreferencesState;
 use state::{AppState, ModalState};
 

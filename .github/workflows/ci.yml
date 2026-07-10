@@ -25,8 +25,10 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
+          # Ephemeral CI-only DB on localhost: allow password-less connections
+          # so there is no credential literal to commit.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -58,7 +60,7 @@ jobs:
 
       - name: Test (api + shared)
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
         run: cargo test --workspace --exclude finsnap-ui
 
       # The Dioxus UI's real target is the browser (default feature = web).

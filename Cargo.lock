@@ -2160,6 +2160,7 @@ dependencies = [
  "tracing",
  "urlencoding",
  "uuid",
+ "wasm-bindgen",
  "web-sys",
 ]
 

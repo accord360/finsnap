@@ -92,8 +92,33 @@ fn main() {
     // One cross-platform logging setup: browser console on web, stdout on native.
     // https://dioxuslabs.com/learn/0.7/guides/utilities/logging
     dioxus::logger::init(dioxus::logger::tracing::Level::INFO).expect("failed to init logger");
+    normalize_ingress_mount_path();
     dioxus::launch(App);
 }
+
+#[cfg(target_arch = "wasm32")]
+fn normalize_ingress_mount_path() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let location = window.location();
+    let Ok(pathname) = location.pathname() else {
+        return;
+    };
+    let Some(stripped) = pathname.strip_prefix("/finsnap") else {
+        return;
+    };
+    let normalized_path = if stripped.is_empty() { "/" } else { stripped };
+    let search = location.search().unwrap_or_default();
+    let hash = location.hash().unwrap_or_default();
+    let normalized = format!("{normalized_path}{search}{hash}");
+    let _ = window.history().and_then(|history| {
+        history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&normalized))
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn normalize_ingress_mount_path() {}
 
 #[component]
 fn App() -> Element {

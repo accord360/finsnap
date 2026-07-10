@@ -47,9 +47,9 @@ pub fn init(otlp_endpoint: Option<&str>) -> Option<TracerProvider> {
 }
 
 pub fn shutdown(provider: Option<TracerProvider>) {
-    if let Some(provider) = provider {
-        if let Err(e) = provider.shutdown() {
-            eprintln!("error shutting down tracer provider: {e}");
-        }
+    if let Some(provider) = provider
+        && let Err(e) = provider.shutdown()
+    {
+        eprintln!("error shutting down tracer provider: {e}");
     }
 }

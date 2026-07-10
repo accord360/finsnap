@@ -27,7 +27,7 @@ pub fn Settings() -> Element {
         .unwrap_or_else(|| "No email saved".to_string());
 
     // Current selections (read from the persisted preferences).
-    let current = prefs.read().prefs.clone();
+    let current = prefs.read().prefs;
     let currencies = Currency::all();
     let themes = Theme::all();
 

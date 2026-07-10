@@ -670,29 +670,6 @@ pub async fn email_login(
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The dummy hash must (a) parse as a real bcrypt hash so the KDF actually
-    /// runs during login timing equalisation, and (b) never verify `true` for
-    /// any password. If this breaks (e.g. the constant got corrupted), the
-    /// timing-equalisation would silently no-op — this test catches that.
-    #[test]
-    fn dummy_bcrypt_hash_is_valid_and_never_matches() {
-        let res = bcrypt::verify("any-password", DUMMY_BCRYPT_HASH);
-        assert!(res.is_ok(), "dummy hash must be parseable, got: {res:?}");
-        assert!(
-            !res.unwrap(),
-            "dummy hash must never verify true for an arbitrary password"
-        );
-        assert!(
-            !bcrypt::verify("a-different-guess", DUMMY_BCRYPT_HASH).unwrap(),
-            "dummy hash must never verify true"
-        );
-    }
-}
-
 // ── Facebook / Meta login ─────────────────────────────────────────────────────
 
 pub async fn facebook_login(
@@ -749,4 +726,27 @@ pub async fn facebook_login(
             avatar_url: user.avatar_url,
         }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dummy hash must (a) parse as a real bcrypt hash so the KDF actually
+    /// runs during login timing equalisation, and (b) never verify `true` for
+    /// any password. If this breaks (e.g. the constant got corrupted), the
+    /// timing-equalisation would silently no-op — this test catches that.
+    #[test]
+    fn dummy_bcrypt_hash_is_valid_and_never_matches() {
+        let res = bcrypt::verify("any-password", DUMMY_BCRYPT_HASH);
+        assert!(res.is_ok(), "dummy hash must be parseable, got: {res:?}");
+        assert!(
+            !res.unwrap(),
+            "dummy hash must never verify true for an arbitrary password"
+        );
+        assert!(
+            !bcrypt::verify("a-different-guess", DUMMY_BCRYPT_HASH).unwrap(),
+            "dummy hash must never verify true"
+        );
+    }
 }

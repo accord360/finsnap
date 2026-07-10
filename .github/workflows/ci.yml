@@ -17,6 +17,24 @@ jobs:
   rust:
     name: Rust checks
     runs-on: ubuntu-latest
+
+    # The api integration tests (#[sqlx::test]) provision a fresh database per
+    # test against this Postgres, using DATABASE_URL below as the admin conn.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +57,8 @@ jobs:
         run: cargo clippy --workspace --exclude finsnap-ui --all-targets
 
       - name: Test (api + shared)
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: cargo test --workspace --exclude finsnap-ui
 
       # The Dioxus UI's real target is the browser (default feature = web).

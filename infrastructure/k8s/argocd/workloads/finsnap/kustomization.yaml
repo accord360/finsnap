@@ -15,7 +15,7 @@ resources:
 images:
 - name: finsnap-api
   newName: ghcr.io/awwwkshay/finsnap-api
-  newTag: latest
+  newTag: e26a9a3
 - name: finsnap-web
   newName: ghcr.io/awwwkshay/finsnap-web
-  newTag: latest
+  newTag: e26a9a3

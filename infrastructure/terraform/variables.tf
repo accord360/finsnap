@@ -189,6 +189,18 @@ variable "dns_subdomain" {
   default     = "k0s-api"
 }
 
+variable "app_subdomain" {
+  description = "Subdomain for the app ingress A record (e.g. \"dev\", \"qa\"). Empty for the zone apex (prod)."
+  type        = string
+  default     = ""
+}
+
+variable "create_app_record" {
+  description = "Publish A record(s) for the app ingress (app_subdomain -> node IPs). Independent of create_dns."
+  type        = bool
+  default     = false
+}
+
 # ---------------------------------------------------------------------------
 # k0sctl rendering
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ use std::fs;
 
 /// The only env vars permitted to reach the compiled client.
 const ALLOWED: &[&str] = &[
+    "GOOGLE_CLIENT_ID",
     "GOOGLE_DESKTOP_CLIENT_ID",
     "FACEBOOK_APP_ID",
     "FINSNAP_API_BASE",

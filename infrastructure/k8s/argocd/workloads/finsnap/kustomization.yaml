@@ -8,6 +8,7 @@ resources:
 - postgres.yaml
 - api.yaml
 - web.yaml
+- ingress.yaml
 
 # CI rewrites the `newTag` values below with the short commit hash of the built
 # commit via `kustomize edit set image` and commits the change. ArgoCD sees the

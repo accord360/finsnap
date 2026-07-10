@@ -28,8 +28,10 @@
 /// an "Authorized JavaScript origin" for this client in the Google Cloud console.
 /// (Native builds use [`native`]'s own "Desktop app" client instead.)
 #[cfg_attr(not(feature = "web"), allow(dead_code))]
-pub const GOOGLE_CLIENT_ID: &str =
-    "927358316150-eir47746nb0t08c6g1q3ddmqj54df48d.apps.googleusercontent.com";
+pub const GOOGLE_CLIENT_ID: &str = match option_env!("GOOGLE_CLIENT_ID") {
+    Some(v) => v,
+    None => "927358316150-eir47746nb0t08c6g1q3ddmqj54df48d.apps.googleusercontent.com",
+};
 
 /// Meta/Facebook app ID, injected at build time from `.env` (via `build.rs`).
 /// Add your origin to the app's allowed domains in the Meta console to enable web

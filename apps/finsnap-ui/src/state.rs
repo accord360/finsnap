@@ -460,6 +460,7 @@ impl AppState {
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_expense(
         &mut self,
         description: String,
@@ -548,6 +549,7 @@ impl AppState {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_expense_local(
         &mut self,
         id: u32,

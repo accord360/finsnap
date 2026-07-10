@@ -46,7 +46,10 @@ fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         let mut headers = HeaderMap::new();
         if API_BASE.contains(".ngrok-free.") {
-            headers.insert("ngrok-skip-browser-warning", HeaderValue::from_static("true"));
+            headers.insert(
+                "ngrok-skip-browser-warning",
+                HeaderValue::from_static("true"),
+            );
         }
 
         reqwest::Client::builder()

@@ -48,7 +48,6 @@ pub fn GroupModal(on_close: EventHandler<()>) -> Element {
                     tracing::error!("group API call: failed: {}", e);
                     error.set(Some(format!("Failed to save: {e}")));
                     saving.set(false);
-                    return;
                 }
             }
         });

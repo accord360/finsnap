@@ -719,6 +719,7 @@ fn split_shares(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn submit_expenses(
     mut state: Signal<AppState>,
     mut saving: Signal<bool>,
@@ -818,6 +819,7 @@ fn submit_expenses(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn submit_update_expense(
     mut state: Signal<AppState>,
     mut saving: Signal<bool>,

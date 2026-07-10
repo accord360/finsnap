@@ -1,0 +1,3 @@
+rendered/
+secret.yaml
+.env.k8s.local

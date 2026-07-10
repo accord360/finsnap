@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: finsnap-api
+  namespace: finsnap
+spec:
+  selector:
+    app.kubernetes.io/name: finsnap-api
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finsnap-api
+  namespace: finsnap
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: finsnap-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: finsnap-api
+    spec:
+      # GHCR packages are private; the pull secret is created out-of-band.
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: finsnap-config
+            - secretRef:
+                name: finsnap-secrets
+          command:
+            - sh
+            - -c
+            - until pg_isready -h finsnap-postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done
+      containers:
+        - name: api
+          # Tag is set by CI via `kustomize edit set image` in kustomization.yaml.
+          image: finsnap-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          envFrom:
+            - configMapRef:
+                name: finsnap-config
+            - secretRef:
+                name: finsnap-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi

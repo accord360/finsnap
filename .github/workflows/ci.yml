@@ -1,0 +1,68 @@
+name: CI
+
+# Rust checks on every push to any branch (and on PRs).
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-latest
+
+    # The api integration tests (#[sqlx::test]) provision a fresh database per
+    # test against this Postgres, using DATABASE_URL below as the admin conn.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+          # Ephemeral CI-only DB on localhost: allow password-less connections
+          # so there is no credential literal to commit.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo + target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      # API + shared build/lint/test on the host. The UI is a wasm crate, so it
+      # is excluded here and checked against wasm32 below.
+      - name: Clippy (api + shared)
+        run: cargo clippy --workspace --exclude finsnap-ui --all-targets
+
+      - name: Test (api + shared)
+        env:
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
+        run: cargo test --workspace --exclude finsnap-ui
+
+      # The Dioxus UI's real target is the browser (default feature = web).
+      - name: Clippy (web/wasm UI)
+        run: cargo clippy -p finsnap-ui --target wasm32-unknown-unknown

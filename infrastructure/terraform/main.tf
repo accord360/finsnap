@@ -37,11 +37,14 @@ module "nodes" {
 
 module "dns" {
   source = "./dns"
-  count  = var.create_dns ? 1 : 0
+  count  = (var.create_dns || var.create_app_record) ? 1 : 0
 
-  dns_zone      = var.dns_zone
-  dns_subdomain = var.dns_subdomain
-  node_ips      = [for n in local.nodes : n.ipv4]
+  dns_zone          = var.dns_zone
+  dns_subdomain     = var.dns_subdomain
+  node_ips          = [for n in local.nodes : n.ipv4]
+  create_api_record = var.create_dns
+  app_subdomain     = var.app_subdomain
+  create_app_record = var.create_app_record
 }
 
 # Render k0sctl.yaml from the node list. This is the hand-off from Terraform to

@@ -26,5 +26,9 @@ ssh_private_key_path = "/Users/akshaypc/.ssh/id_ed25519"
 ssh_user             = "ubuntu"
 
 create_dns    = false
-dns_zone      = "dev.example.com"
+dns_zone      = "awwwkshay.com"
 dns_subdomain = "k0s-api"
+
+# Publish dev.awwwkshay.com -> the dev node IP(s), for the app ingress.
+create_app_record = true
+app_subdomain     = "dev"

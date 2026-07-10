@@ -3,19 +3,19 @@ kind: Kustomization
 namespace: finsnap
 
 resources:
-  - namespace.yaml
-  - configmap.yaml
-  - postgres.yaml
-  - api.yaml
-  - web.yaml
+- namespace.yaml
+- configmap.yaml
+- postgres.yaml
+- api.yaml
+- web.yaml
 
-# CI rewrites the `newTag` values below with an immutable tag (git SHA or git
-# tag) via `kustomize edit set image` and commits the change. ArgoCD sees the
+# CI rewrites the `newTag` values below with the short commit hash of the built
+# commit via `kustomize edit set image` and commits the change. ArgoCD sees the
 # diff and rolls out the new images. Do not pin these to `latest` by hand.
 images:
-  - name: finsnap-api
-    newName: ghcr.io/awwwkshay/finsnap-api
-    newTag: latest
-  - name: finsnap-web
-    newName: ghcr.io/awwwkshay/finsnap-web
-    newTag: latest
+- name: finsnap-api
+  newName: ghcr.io/awwwkshay/finsnap-api
+  newTag: latest
+- name: finsnap-web
+  newName: ghcr.io/awwwkshay/finsnap-web
+  newTag: latest

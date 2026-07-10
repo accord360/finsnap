@@ -8,16 +8,28 @@ name: CD
 #      live here; ArgoCD holds the only connection to the cluster.
 #
 # Deploy any commit on demand via "Run workflow" (workflow_dispatch): set `ref`
-# to any branch, tag, or commit SHA. Auto-deploys on pushes to main and v* tags.
+# to any branch, tag, or commit SHA, and choose the GitHub Environment whose
+# vars/secrets should feed the build. Auto-deploys branch pushes by environment:
+# develop -> dev, release/qa -> qa, main/tags -> prod.
 on:
   push:
     branches:
       - main
       - develop
+      - release/qa
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
+      environment:
+        description: "GitHub Environment to use for vars/secrets"
+        type: choice
+        required: true
+        default: dev
+        options:
+          - dev
+          - qa
+          - prod
       ref:
         description: "Branch, tag, or commit SHA to build and deploy (blank = the ref this run was started on)"
         required: false
@@ -25,7 +37,7 @@ on:
       finsnap_api_base:
         description: "API base URL baked into the web image"
         required: false
-        default: "http://localhost:3001"
+        default: ""
 
 permissions:
   contents: write # deploy job commits the image-tag bump back to main
@@ -37,17 +49,34 @@ env:
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
   KUSTOMIZE_DIR: infrastructure/k8s/argocd/workloads/finsnap
-  FINSNAP_API_BASE: ${{ github.event.inputs.finsnap_api_base || vars.FINSNAP_API_BASE || 'http://localhost:3001' }}
-  GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID || '' }}
-  FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID || '' }}
+  DEPLOY_ENV: >-
+    ${{
+      github.event_name == 'workflow_dispatch' && inputs.environment ||
+      github.ref_name == 'develop' && 'dev' ||
+      github.ref_name == 'release/qa' && 'qa' ||
+      'prod'
+    }}
 
 jobs:
   build:
     name: Build and push images
     runs-on: ubuntu-latest
+    environment: ${{ env.DEPLOY_ENV }}
+    env:
+      FINSNAP_API_BASE: ${{ github.event.inputs.finsnap_api_base || vars.FINSNAP_API_BASE || '' }}
+      GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '' }}
+      GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID || '' }}
+      FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID || '' }}
     outputs:
       image_tag: ${{ steps.tag.outputs.value }}
+      deploy_env: ${{ steps.deploy-env.outputs.value }}
     steps:
+      - name: Resolve deployment environment
+        id: deploy-env
+        run: |
+          echo "value=${DEPLOY_ENV}" >> "$GITHUB_OUTPUT"
+          echo "Deployment environment: ${DEPLOY_ENV}"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -113,6 +142,7 @@ jobs:
           labels: ${{ steps.web-meta.outputs.labels }}
           build-args: |
             FINSNAP_API_BASE=${{ env.FINSNAP_API_BASE }}
+            GOOGLE_CLIENT_ID=${{ env.GOOGLE_CLIENT_ID }}
             GOOGLE_DESKTOP_CLIENT_ID=${{ env.GOOGLE_DESKTOP_CLIENT_ID }}
             FACEBOOK_APP_ID=${{ env.FACEBOOK_APP_ID }}
           cache-from: type=gha,scope=finsnap-web
@@ -122,12 +152,16 @@ jobs:
     name: Bump image tags for ArgoCD
     needs: build
     runs-on: ubuntu-latest
-    # Only deploy from main, tags, or a manual run — not from develop/PRs.
-    # Pushing the bump with GITHUB_TOKEN does not retrigger this workflow.
+    environment: ${{ needs.build.outputs.deploy_env }}
+    # Only deploy automatically from tracked environment branches/tags, or from
+    # a manual run. Pushing the bump with GITHUB_TOKEN does not retrigger this
+    # workflow.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.ref_type == 'tag' ||
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/develop' ||
+      github.ref == 'refs/heads/release/qa'
     steps:
       - name: Checkout main
         uses: actions/checkout@v4

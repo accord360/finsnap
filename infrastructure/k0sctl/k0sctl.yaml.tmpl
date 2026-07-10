@@ -1,0 +1,47 @@
+# Rendered by Terraform (local_file + templatefile) from the node outputs.
+# Do not edit the generated k0sctl.yaml by hand — change the fleet in Terraform.
+#
+# k0s installs with NO CNI (network.provider: custom) and kube-proxy disabled;
+# Cilium owns both. Until Cilium is installed (bootstrap step) the nodes will be
+# NotReady and CoreDNS will be Pending — that is EXPECTED.
+apiVersion: k0sctl.k0sproject.io/v1beta1
+kind: Cluster
+metadata:
+  name: k0s-ovh
+spec:
+  hosts:
+%{ for h in nodes ~}
+    - role: ${h.role}
+      ssh:
+        address: "${h.ipv4}"
+        user: ${ssh_user}
+        keyPath: ${ssh_private_key_path}
+      # open-iscsi is required on every node for Longhorn (PLAN.md §5, Phase 1).
+      files: []
+      hooks:
+        apply:
+          before:
+            - sudo apt-get update
+            - sudo DEBIAN_FRONTEND=noninteractive apt-get install -y open-iscsi
+            - sudo systemctl enable --now iscsid
+            - sudo install -d -m 0755 /etc/ssh/sshd_config.d
+            - printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'ChallengeResponseAuthentication no' 'PermitRootLogin prohibit-password' | sudo tee /etc/ssh/sshd_config.d/99-k0s-hardening.conf >/dev/null
+            - sudo systemctl reload ssh || sudo systemctl reload sshd
+%{ endfor ~}
+  k0s:
+    version: v1.31.2+k0s.0
+    config:
+      apiVersion: k0s.k0sproject.io/v1beta1
+      kind: ClusterConfig
+      metadata:
+        name: k0s
+      spec:
+        api:
+          # API server address advertised to the cluster / Cilium.
+          externalAddress: "${first_controller_ip}"
+          sans:
+            - "${first_controller_ip}"
+        network:
+          provider: custom          # k0s lays down NO CNI -> Cilium owns it
+          kubeProxy:
+            disabled: true           # Cilium kube-proxy replacement takes over

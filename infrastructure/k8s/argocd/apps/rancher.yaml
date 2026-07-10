@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rancher
+  namespace: argocd
+  # After cert-manager (it depends on it). Rancher is the ~4 GB driver of node
+  # size (COST.md §1) — drop this app to run 4 GB nodes and roughly halve cost.
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  source:
+    repoURL: https://releases.rancher.com/server-charts/stable
+    chart: rancher
+    targetRevision: 2.10.1
+    helm:
+      values: |
+        # Set to a DNS name that resolves to a LoadBalancer / ingress IP.
+        hostname: rancher.example.com
+        replicas: 1
+        bootstrapPassword: "change-me-before-first-login"
+        ingress:
+          tls:
+            source: letsEncrypt
+        letsEncrypt:
+          email: you@example.com
+          ingress:
+            class: nginx
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cattle-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

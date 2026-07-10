@@ -1,0 +1,29 @@
+# App-of-apps entrypoint (canonical, committed copy).
+#
+# Terraform's bootstrap module normally applies an equivalent Application built
+# from its variables (git_repo_url / git_target_revision). This file is the
+# manual/GitOps-managed source of truth you can also `kubectl apply -f` directly.
+#
+# Replace <this-repo> with your repo URL before committing.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: <this-repo>          # e.g. https://github.com/you/platform-independent-infra
+    path: infrastructure/k8s/argocd/apps
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

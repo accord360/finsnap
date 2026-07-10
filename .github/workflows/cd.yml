@@ -3,9 +3,9 @@ name: CD
 # Two stages:
 #   1. build  — build + push the api/web images to GHCR, tagged with the short
 #      commit hash of the built commit.
-#   2. deploy — pin those tags into the ArgoCD kustomize app and commit to main.
-#      ArgoCD watches that path and rolls the new images out. No cluster creds
-#      live here; ArgoCD holds the only connection to the cluster.
+#   2. deploy — pin those tags into the ArgoCD kustomize app in the finsnap-infra
+#      repo and commit there. ArgoCD watches that repo and rolls the new images
+#      out. No cluster creds live here; ArgoCD holds the only connection.
 #
 # Deploy a version tag on demand via "Run workflow" (workflow_dispatch), choosing
 # the GitHub Environment whose vars/secrets feed the build. Auto-deploys only for
@@ -31,7 +31,7 @@ on:
         type: string
 
 permissions:
-  contents: write # deploy job commits the image-tag bump back to main
+  contents: read
   packages: write # push images to GHCR
 
 env:
@@ -39,7 +39,8 @@ env:
   OWNER: awwwkshay
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
-  KUSTOMIZE_DIR: infrastructure/k8s/argocd/workloads/finsnap
+  INFRA_REPO: awwwkshay/finsnap-infra
+  KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap
 
 jobs:
   build:
@@ -149,17 +150,18 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: ${{ needs.build.outputs.deploy_env }}
-    # Only deploy automatically from version tags, or from a manual run. Pushing
-    # the bump with GITHUB_TOKEN does not retrigger this workflow.
+    # Only deploy automatically from version tags, or from a manual run. The tag
+    # bump lands in the finsnap-infra repo, so it never retriggers this workflow.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.ref_type == 'tag'
     steps:
-      - name: Checkout main
+      - name: Checkout finsnap-infra
         uses: actions/checkout@v4
         with:
+          repository: ${{ env.INFRA_REPO }}
           ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.INFRA_REPO_TOKEN }}
 
       - name: Install kustomize
         run: |
@@ -188,5 +190,5 @@ jobs:
             exit 0
           fi
           git add "${KUSTOMIZE_DIR}/kustomization.yaml"
-          git commit -m "deploy: finsnap images ${TAG} [skip ci]"
+          git commit -m "deploy: finsnap images ${TAG}"
           git push origin HEAD:main

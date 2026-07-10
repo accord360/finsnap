@@ -38,6 +38,12 @@ icon = [
 # HTML title tag content (browser tab / root document title)
 title = "FinSnap"
 
+# The web app is served under {env}.awwwkshay.com/finsnap (the ingress routes
+# /finsnap -> finsnap-web). base_path makes dx emit asset/router URLs under
+# /finsnap so they resolve correctly behind that path prefix. Same value for
+# every environment, so one wasm bundle works across dev/qa/prod.
+base_path = "finsnap"
+
 # include `assets` in web platform
 [web.resource]
 

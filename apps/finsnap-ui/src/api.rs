@@ -20,23 +20,55 @@ use std::sync::OnceLock;
 
 use reqwest::header::{HeaderMap, HeaderValue};
 
-/// Default API origin used when `FINSNAP_API_BASE` isn't set at build time.
-/// Android emulators reach the host machine via the special `10.0.2.2` address;
-/// every other target uses `localhost`.
+/// Default API origin used on native builds when `FINSNAP_API_BASE` isn't set
+/// at build time. Android emulators reach the host machine via the special
+/// `10.0.2.2` address; every other target uses `localhost`.
 #[cfg(target_os = "android")]
 const DEFAULT_API_BASE: &str = "http://10.0.2.2:3001";
 
 #[cfg(not(target_os = "android"))]
 const DEFAULT_API_BASE: &str = "http://localhost:3001";
 
-/// Base URL of the finsnap-api. Override at build time with `FINSNAP_API_BASE`
-/// (baked in by `build.rs` from `.env`) so production builds can target an HTTPS
-/// origin — the JWT bearer token must never travel over plaintext HTTP, which
-/// would expose it to network MITM.
-pub const API_BASE: &str = match option_env!("FINSNAP_API_BASE") {
-    Some(v) => v,
-    None => DEFAULT_API_BASE,
-};
+/// Resolve the finsnap-api base URL once, lazily.
+///
+/// On the web the app is served under `/finsnap` and the API under
+/// `/finsnap/api` on the *same* host, so we derive the absolute base from the
+/// browser origin at runtime (e.g. `https://dev.awwwkshay.com/finsnap/api`).
+/// A single wasm bundle then works across dev/qa/prod with no per-env rebuild.
+/// reqwest's wasm backend rejects relative URLs, so we build origin + path
+/// rather than using a bare `/finsnap/api`.
+///
+/// On native (desktop/mobile) there is no browser origin, so we fall back to
+/// the build-time `FINSNAP_API_BASE` (baked by `build.rs` from `.env`) or the
+/// localhost default. HTTPS still matters there: the JWT bearer token must
+/// never travel over plaintext HTTP.
+fn resolved_api_base() -> &'static str {
+    static BASE: OnceLock<String> = OnceLock::new();
+    BASE.get_or_init(|| {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
+            return format!("{origin}/finsnap/api");
+        }
+
+        match option_env!("FINSNAP_API_BASE") {
+            Some(v) => v.to_string(),
+            None => DEFAULT_API_BASE.to_string(),
+        }
+    })
+}
+
+/// Display handle for the API base, so existing `format!("{API_BASE}/…")` call
+/// sites keep working while the value is resolved lazily at runtime.
+pub struct ApiBase;
+
+impl std::fmt::Display for ApiBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(resolved_api_base())
+    }
+}
+
+/// Base URL of the finsnap-api. See [`resolved_api_base`] for how it's derived.
+pub const API_BASE: ApiBase = ApiBase;
 
 /// Shared HTTP client. `reqwest` uses the browser `fetch` API on wasm and
 /// hyper/tokio on native, so this same code path works on web, desktop and
@@ -45,7 +77,7 @@ fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         let mut headers = HeaderMap::new();
-        if API_BASE.contains(".ngrok-free.") {
+        if resolved_api_base().contains(".ngrok-free.") {
             headers.insert(
                 "ngrok-skip-browser-warning",
                 HeaderValue::from_static("true"),

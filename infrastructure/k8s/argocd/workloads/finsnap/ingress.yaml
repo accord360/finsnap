@@ -1,5 +1,5 @@
 # Single host per environment, path-based routing:
-#   {env}.awwwkshay.com/finsnap        -> finsnap-web  (SPA; Dioxus base_path=finsnap)
+#   {env}.awwwkshay.com/finsnap        -> finsnap-web  (prefix stripped)
 #   {env}.awwwkshay.com/finsnap/api/*  -> finsnap-api  (prefix stripped)
 #
 # The rewrite-target /$2 strips the matched prefix: for the api path the app
@@ -11,9 +11,7 @@
 # and awwwkshay.com. Before this ships beyond dev, split into per-env kustomize
 # overlays that patch spec.rules[*].host (and the TLS host) — see README.
 #
-# Requires an ingress-nginx controller in the cluster (not yet installed by the
-# bootstrap) and, for HTTPS, a cert-manager ClusterIssuer (uncomment the TLS
-# block and the annotation below once that exists).
+# Requires an ingress-nginx controller and the letsencrypt-prod ClusterIssuer.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -23,17 +21,33 @@ metadata:
     nginx.ingress.kubernetes.io/use-regex: "true"
     nginx.ingress.kubernetes.io/rewrite-target: /$2
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx
-  # tls:
-  #   - hosts:
-  #       - dev.awwwkshay.com
-  #     secretName: finsnap-tls
+  tls:
+    - hosts:
+        - dev.awwwkshay.com
+      secretName: finsnap-tls
   rules:
     - host: dev.awwwkshay.com
       http:
         paths:
+          - path: /()(assets/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: finsnap-web
+                port:
+                  number: 80
+          - path: /()(favicon.ico)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: finsnap-web
+                port:
+                  number: 80
           - path: /finsnap/api(/|$)(.*)
             pathType: ImplementationSpecific
             backend:

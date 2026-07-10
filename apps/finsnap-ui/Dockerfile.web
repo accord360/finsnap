@@ -10,6 +10,7 @@ RUN apt-get update \
 
 # Public client-side values baked into the WASM bundle at build time.
 ARG FINSNAP_API_BASE=
+ARG GOOGLE_CLIENT_ID=
 ARG GOOGLE_DESKTOP_CLIENT_ID=
 ARG FACEBOOK_APP_ID=
 
@@ -26,8 +27,8 @@ COPY apps/finsnap-ui/tailwind.css ./apps/finsnap-ui/tailwind.css
 COPY apps/finsnap-ui/assets ./apps/finsnap-ui/assets
 COPY apps/finsnap-ui/src ./apps/finsnap-ui/src
 
-RUN printf 'FINSNAP_API_BASE=%s\nGOOGLE_DESKTOP_CLIENT_ID=%s\nFACEBOOK_APP_ID=%s\n' \
-    "$FINSNAP_API_BASE" "$GOOGLE_DESKTOP_CLIENT_ID" "$FACEBOOK_APP_ID" \
+RUN printf 'FINSNAP_API_BASE=%s\nGOOGLE_CLIENT_ID=%s\nGOOGLE_DESKTOP_CLIENT_ID=%s\nFACEBOOK_APP_ID=%s\n' \
+    "$FINSNAP_API_BASE" "$GOOGLE_CLIENT_ID" "$GOOGLE_DESKTOP_CLIENT_ID" "$FACEBOOK_APP_ID" \
     > apps/finsnap-ui/.env
 
 WORKDIR /app/apps/finsnap-ui
@@ -45,10 +46,6 @@ RUN printf '%s\n' \
     '    root /usr/share/nginx/html;' \
     '    index index.html;' \
     '' \
-    '    location / {' \
-    '        try_files $uri $uri/ /index.html;' \
-    '    }' \
-    '' \
     '    location /assets/ {' \
     '        try_files $uri =404;' \
     '        access_log off;' \
@@ -61,6 +58,10 @@ RUN printf '%s\n' \
     '        access_log off;' \
     '        expires 1y;' \
     '        add_header Cache-Control "public, immutable";' \
+    '    }' \
+    '' \
+    '    location / {' \
+    '        try_files $uri $uri/ /index.html;' \
     '    }' \
     '}' \
     > /etc/nginx/conf.d/default.conf

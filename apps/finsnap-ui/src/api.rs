@@ -31,12 +31,12 @@ const DEFAULT_API_BASE: &str = "http://localhost:3001";
 
 /// Resolve the finsnap-api base URL once, lazily.
 ///
-/// On the web the app is served under `/finsnap` and the API under
+/// On deployed web builds the app is served under `/finsnap` and the API under
 /// `/finsnap/api` on the *same* host, so we derive the absolute base from the
 /// browser origin at runtime (e.g. `https://dev.awwwkshay.com/finsnap/api`).
-/// A single wasm bundle then works across dev/qa/prod with no per-env rebuild.
-/// reqwest's wasm backend rejects relative URLs, so we build origin + path
-/// rather than using a bare `/finsnap/api`.
+/// Local web development is different: `dx serve`/Docker serve the UI on
+/// localhost while the API listens on port 3001, so local browser origins use
+/// the build-time `FINSNAP_API_BASE` or the localhost default.
 ///
 /// On native (desktop/mobile) there is no browser origin, so we fall back to
 /// the build-time `FINSNAP_API_BASE` (baked by `build.rs` from `.env`) or the
@@ -46,8 +46,13 @@ fn resolved_api_base() -> &'static str {
     static BASE: OnceLock<String> = OnceLock::new();
     BASE.get_or_init(|| {
         #[cfg(target_arch = "wasm32")]
-        if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
-            return format!("{origin}/finsnap/api");
+        if let Some(location) = web_sys::window().map(|w| w.location()) {
+            let hostname = location.hostname().unwrap_or_default();
+            if hostname != "localhost" && hostname != "127.0.0.1" {
+                if let Ok(origin) = location.origin() {
+                    return format!("{origin}/finsnap/api");
+                }
+            }
         }
 
         match option_env!("FINSNAP_API_BASE") {

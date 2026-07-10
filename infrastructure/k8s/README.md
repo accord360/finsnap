@@ -170,9 +170,10 @@ kubectl -n "$K8S_NAMESPACE" port-forward svc/finsnap-web 3000:80
 
 Then open `http://localhost:3000`.
 
-The web image bakes `FINSNAP_API_BASE` into the WASM bundle at build time. If the
-browser should call a different API URL, rebuild the web image with a new
-`--build-arg FINSNAP_API_BASE=...`.
+For ingress deployments, leave `FINSNAP_API_BASE` empty so the browser derives
+the API URL from the current origin, e.g. `https://dev.awwwkshay.com/finsnap/api`.
+Set `FINSNAP_API_BASE` only for non-ingress/native-style builds that must call a
+separate API origin.
 
 ## Optional Ingress
 

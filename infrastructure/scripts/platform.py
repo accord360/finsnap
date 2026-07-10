@@ -17,6 +17,7 @@ Examples:
   ./scripts/platform.py prepare --macos
   ./scripts/platform.py secrets-template
   ./scripts/platform.py infra --env dev
+  ./scripts/platform.py platform --env dev --git-ref feature/my-branch
   ./scripts/platform.py up --env prod
   ./scripts/platform.py plan --phase platform --env qa
   ./scripts/platform.py destroy --env dev            # platform then infra
@@ -313,7 +314,7 @@ def do_cluster(env: Env) -> None:
     print(">> nodes stay NotReady until 'platform' installs Cilium (expected)")
 
 
-def do_platform(env: Env, *, plan_only: bool = False) -> None:
+def do_platform(env: Env, *, plan_only: bool = False, git_ref: str | None = None) -> None:
     require_tools("terraform")
     if not env.kubeconfig.exists():
         raise StepError(
@@ -328,6 +329,8 @@ def do_platform(env: Env, *, plan_only: bool = False) -> None:
         f"-var=kubeconfig_path={env.kubeconfig_rel_to_boot}",
         f"-var=k8s_service_host={host}",
     ]
+    if git_ref:
+        common_args.append(f"-var=git_target_revision={git_ref}")
     if plan_only:
         tf(action, *common_args, cwd=BOOT_DIR)
         return
@@ -348,10 +351,10 @@ def do_platform(env: Env, *, plan_only: bool = False) -> None:
         print("\n>> Cilium + ArgoCD up; ArgoCD now syncs the app-of-apps from Git")
 
 
-def do_up(env: Env) -> None:
+def do_up(env: Env, *, git_ref: str | None = None) -> None:
     do_infra(env)
     do_cluster(env)
-    do_platform(env)
+    do_platform(env, git_ref=git_ref)
 
 
 def do_destroy(env: Env) -> None:
@@ -408,6 +411,12 @@ def build_parser() -> argparse.ArgumentParser:
             help="target environment (default: dev)",
         )
 
+    def add_git_ref(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--git-ref",
+            help="Git branch, tag, or commit for the ArgoCD root app to track",
+        )
+
     prepare = sub.add_parser(
         "prepare",
         help="install local developer tools for this platform",
@@ -426,15 +435,25 @@ def build_parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("infra", "terraform apply nodes + dns; render k0sctl.<env>.yaml"),
         ("cluster", "k0sctl apply; write kubeconfig.<env>"),
-        ("platform", "terraform apply bootstrap (Cilium + ArgoCD + root app)"),
-        ("up", "infra -> cluster -> platform"),
         ("destroy", "destroy platform (if any) then infra"),
     ):
         add_env(sub.add_parser(name, help=help_text))
 
+    platform = sub.add_parser(
+        "platform",
+        help="terraform apply bootstrap (Cilium + ArgoCD + root app)",
+    )
+    add_env(platform)
+    add_git_ref(platform)
+
+    up = sub.add_parser("up", help="infra -> cluster -> platform")
+    add_env(up)
+    add_git_ref(up)
+
     plan = sub.add_parser("plan", help="dry-run a phase (infra or platform)")
     plan.add_argument("--phase", choices=("infra", "platform"), required=True)
     add_env(plan)
+    add_git_ref(plan)
 
     sub.add_parser("clean", help="remove generated kubeconfigs and k0sctl configs")
     return p
@@ -460,19 +479,24 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan":
             env = Env(args.env)
             if args.phase == "infra":
+                if args.git_ref:
+                    raise StepError("--git-ref is only valid with '--phase platform'")
                 do_infra(env, plan_only=True)
             else:
-                do_platform(env, plan_only=True)
+                do_platform(env, plan_only=True, git_ref=args.git_ref)
             return 0
 
         env = Env(args.env)
-        {
-            "infra": do_infra,
-            "cluster": do_cluster,
-            "platform": do_platform,
-            "up": do_up,
-            "destroy": do_destroy,
-        }[args.command](env)
+        if args.command == "platform":
+            do_platform(env, git_ref=args.git_ref)
+        elif args.command == "up":
+            do_up(env, git_ref=args.git_ref)
+        else:
+            {
+                "infra": do_infra,
+                "cluster": do_cluster,
+                "destroy": do_destroy,
+            }[args.command](env)
         return 0
     except StepError as e:
         print(f"\nERROR: {e}", file=sys.stderr)

@@ -5,7 +5,15 @@ use opentelemetry_sdk::{Resource, runtime::Tokio, trace::TracerProvider};
 use opentelemetry_semantic_conventions::resource::{SERVICE_NAME, SERVICE_VERSION};
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
-pub fn init(otlp_endpoint: &str) -> TracerProvider {
+pub fn init(otlp_endpoint: Option<&str>) -> Option<TracerProvider> {
+    let Some(otlp_endpoint) = otlp_endpoint.map(str::trim).filter(|v| !v.is_empty()) else {
+        tracing_subscriber::registry()
+            .with(EnvFilter::from_default_env())
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+        return None;
+    };
+
     let exporter = opentelemetry_otlp::SpanExporter::builder()
         .with_tonic()
         .with_endpoint(otlp_endpoint)
@@ -35,11 +43,13 @@ pub fn init(otlp_endpoint: &str) -> TracerProvider {
         .with(otel_layer)
         .init();
 
-    provider
+    Some(provider)
 }
 
-pub fn shutdown(provider: TracerProvider) {
-    if let Err(e) = provider.shutdown() {
-        eprintln!("error shutting down tracer provider: {e}");
+pub fn shutdown(provider: Option<TracerProvider>) {
+    if let Some(provider) = provider {
+        if let Err(e) = provider.shutdown() {
+            eprintln!("error shutting down tracer provider: {e}");
+        }
     }
 }

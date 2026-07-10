@@ -14,9 +14,10 @@ async fn main() {
         dotenvy::from_path(format!("{manifest_dir}/.env")).ok();
     }
 
-    let otlp_endpoint =
-        std::env::var("OTLP_ENDPOINT").unwrap_or_else(|_| "http://localhost:4317".to_string());
-    let tracer_provider = finsnap_api::telemetry::init(&otlp_endpoint);
+    let otlp_endpoint = std::env::var("OTLP_ENDPOINT")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let tracer_provider = finsnap_api::telemetry::init(otlp_endpoint.as_deref());
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
@@ -64,7 +65,10 @@ async fn main() {
         .await
         .expect("failed to bind");
 
-    tracing::info!(%otlp_endpoint, "listening on http://{addr}");
+    tracing::info!(
+        otlp_endpoint = otlp_endpoint.as_deref().unwrap_or("disabled"),
+        "listening on http://{addr}"
+    );
 
     if let Err(e) = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

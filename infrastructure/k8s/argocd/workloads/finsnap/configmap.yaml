@@ -15,7 +15,7 @@ data:
   GOOGLE_CLIENT_ID: "927358316150-eir47746nb0t08c6g1q3ddmqj54df48d.apps.googleusercontent.com"
   GOOGLE_DESKTOP_CLIENT_ID: "927358316150-lj20ptnl2m11pfnu6nkg54a70ml8qabe.apps.googleusercontent.com"
   FACEBOOK_APP_ID: "1374668047979493"
-  OTLP_ENDPOINT: ""
+  OTLP_ENDPOINT: "http://localhost:4317"
   POSTGRES_USER: "postgres"
   POSTGRES_DB: "finsnap"
   SMTP_HOST: "smtp.gmail.com"

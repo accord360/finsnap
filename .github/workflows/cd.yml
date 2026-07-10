@@ -9,14 +9,9 @@ name: CD
 #
 # Deploy any commit on demand via "Run workflow" (workflow_dispatch): set `ref`
 # to any branch, tag, or commit SHA, and choose the GitHub Environment whose
-# vars/secrets should feed the build. Auto-deploys branch pushes by environment:
-# develop -> dev, release/qa -> qa, main/tags -> prod.
+# vars/secrets should feed the build. Auto-deploys only for v* tags.
 on:
   push:
-    branches:
-      - main
-      - develop
-      - release/qa
     tags:
       - "v*"
   workflow_dispatch:
@@ -52,8 +47,6 @@ env:
   DEPLOY_ENV: >-
     ${{
       github.event_name == 'workflow_dispatch' && inputs.environment ||
-      github.ref_name == 'develop' && 'dev' ||
-      github.ref_name == 'release/qa' && 'qa' ||
       'prod'
     }}
 
@@ -153,15 +146,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: ${{ needs.build.outputs.deploy_env }}
-    # Only deploy automatically from tracked environment branches/tags, or from
-    # a manual run. Pushing the bump with GITHUB_TOKEN does not retrigger this
-    # workflow.
+    # Only deploy automatically from version tags, or from a manual run. Pushing
+    # the bump with GITHUB_TOKEN does not retrigger this workflow.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.ref_type == 'tag' ||
-      github.ref == 'refs/heads/main' ||
-      github.ref == 'refs/heads/develop' ||
-      github.ref == 'refs/heads/release/qa'
+      github.ref_type == 'tag'
     steps:
       - name: Checkout main
         uses: actions/checkout@v4

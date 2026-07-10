@@ -40,18 +40,14 @@ env:
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
   KUSTOMIZE_DIR: infrastructure/k8s/argocd/workloads/finsnap
-  DEPLOY_ENV: >-
-    ${{
-      github.event_name == 'workflow_dispatch' && inputs.environment ||
-      'prod'
-    }}
 
 jobs:
   build:
     name: Build and push images
     runs-on: ubuntu-latest
-    environment: ${{ env.DEPLOY_ENV }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
     env:
+      GITHUB_ENV_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
       FINSNAP_API_BASE: ${{ vars.FINSNAP_API_BASE || '' }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '' }}
       GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID || '' }}
@@ -63,8 +59,8 @@ jobs:
       - name: Resolve deployment environment
         id: deploy-env
         run: |
-          echo "value=${DEPLOY_ENV}" >> "$GITHUB_OUTPUT"
-          echo "Deployment environment: ${DEPLOY_ENV}"
+          echo "value=${GITHUB_ENV_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Deployment environment: ${GITHUB_ENV_NAME}"
 
       - name: Validate requested tag
         if: ${{ github.event_name == 'workflow_dispatch' }}

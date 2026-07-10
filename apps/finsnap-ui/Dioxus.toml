@@ -38,6 +38,13 @@ icon = [
 # HTML title tag content (browser tab / root document title)
 title = "FinSnap"
 
+# The app is served under the `/finsnap` path prefix by the ingress (see the
+# Ingress in finsnap-infra). Baking the base path makes `dx build` emit
+# `<base href="/finsnap/">`, serve assets/wasm under `/finsnap/`, and keep the
+# router operating on `/finsnap/...` URLs — so a hard refresh on a deep route
+# hits the ingress `/finsnap` rule instead of 404ing at the root.
+base_path = "finsnap"
+
 # include `assets` in web platform
 [web.resource]
 

@@ -1,5 +1,11 @@
-name: Build and Publish Images
+name: CD
 
+# Two stages:
+#   1. build  — build + push the api/web images to GHCR, tagged with an
+#      immutable tag (the git tag on a tag push, otherwise the short SHA).
+#   2. deploy — pin those tags into the ArgoCD kustomize app and commit to main.
+#      ArgoCD watches that path and rolls the new images out. No cluster creds
+#      live here; ArgoCD holds the only connection to the cluster.
 on:
   push:
     branches:
@@ -15,26 +21,40 @@ on:
         default: "http://localhost:3001"
 
 permissions:
-  contents: read
-  packages: write
+  contents: write # deploy job commits the image-tag bump back to main
+  packages: write # push images to GHCR
 
 env:
   REGISTRY: ghcr.io
   OWNER: awwwkshay
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
+  KUSTOMIZE_DIR: infrastructure/k8s/argocd/workloads/finsnap
   FINSNAP_API_BASE: ${{ github.event.inputs.finsnap_api_base || vars.FINSNAP_API_BASE || 'http://localhost:3001' }}
   GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID || '' }}
   FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID || '' }}
 
 jobs:
-  publish:
-    name: Build and push API and web images
+  build:
+    name: Build and push images
     runs-on: ubuntu-latest
-
+    outputs:
+      image_tag: ${{ steps.tag.outputs.value }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # On a tag push the image tag IS the git tag; otherwise the short SHA.
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            value="${{ github.ref_name }}"
+          else
+            value="$(git rev-parse --short=12 HEAD)"
+          fi
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+          echo "Image tag: $value"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -52,9 +72,7 @@ jobs:
         with:
           images: ${{ env.API_IMAGE }}
           tags: |
-            type=sha,prefix=
-            type=ref,event=branch
-            type=ref,event=tag
+            type=raw,value=${{ steps.tag.outputs.value }}
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Web metadata
@@ -63,9 +81,7 @@ jobs:
         with:
           images: ${{ env.WEB_IMAGE }}
           tags: |
-            type=sha,prefix=
-            type=ref,event=branch
-            type=ref,event=tag
+            type=raw,value=${{ steps.tag.outputs.value }}
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push API image
@@ -93,3 +109,50 @@ jobs:
             FACEBOOK_APP_ID=${{ env.FACEBOOK_APP_ID }}
           cache-from: type=gha,scope=finsnap-web
           cache-to: type=gha,scope=finsnap-web,mode=max
+
+  deploy:
+    name: Bump image tags for ArgoCD
+    needs: build
+    runs-on: ubuntu-latest
+    # Only deploy from main, tags, or a manual run — not from develop/PRs.
+    # Pushing the bump with GITHUB_TOKEN does not retrigger this workflow.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref_type == 'tag' ||
+      github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install kustomize
+        run: |
+          version=v5.4.3
+          curl -sfL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${version}/kustomize_${version}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kustomize
+
+      - name: Pin image tags
+        working-directory: ${{ env.KUSTOMIZE_DIR }}
+        env:
+          TAG: ${{ needs.build.outputs.image_tag }}
+        run: |
+          kustomize edit set image "finsnap-api=${API_IMAGE}:${TAG}"
+          kustomize edit set image "finsnap-web=${WEB_IMAGE}:${TAG}"
+          echo "--- kustomization.yaml images ---"
+          grep -A3 '^images:' kustomization.yaml
+
+      - name: Commit and push
+        env:
+          TAG: ${{ needs.build.outputs.image_tag }}
+        run: |
+          git config user.name  "finsnap-ci[bot]"
+          git config user.email "finsnap-ci@users.noreply.github.com"
+          if git diff --quiet; then
+            echo "Images already at ${TAG}; nothing to deploy."
+            exit 0
+          fi
+          git add "${KUSTOMIZE_DIR}/kustomization.yaml"
+          git commit -m "deploy: finsnap images ${TAG} [skip ci]"
+          git push origin HEAD:main

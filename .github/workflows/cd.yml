@@ -1,11 +1,14 @@
 name: CD
 
 # Two stages:
-#   1. build  — build + push the api/web images to GHCR, tagged with an
-#      immutable tag (the git tag on a tag push, otherwise the short SHA).
+#   1. build  — build + push the api/web images to GHCR, tagged with the short
+#      commit hash of the built commit.
 #   2. deploy — pin those tags into the ArgoCD kustomize app and commit to main.
 #      ArgoCD watches that path and rolls the new images out. No cluster creds
 #      live here; ArgoCD holds the only connection to the cluster.
+#
+# Deploy any commit on demand via "Run workflow" (workflow_dispatch): set `ref`
+# to any branch, tag, or commit SHA. Auto-deploys on pushes to main and v* tags.
 on:
   push:
     branches:
@@ -15,6 +18,10 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      ref:
+        description: "Branch, tag, or commit SHA to build and deploy (blank = the ref this run was started on)"
+        required: false
+        default: ""
       finsnap_api_base:
         description: "API base URL baked into the web image"
         required: false
@@ -43,16 +50,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Blank input falls back to the ref this run started on. fetch-depth 0
+          # so an arbitrary commit SHA can be checked out and deployed.
+          ref: ${{ github.event.inputs.ref || github.ref }}
+          fetch-depth: 0
 
-      # On a tag push the image tag IS the git tag; otherwise the short SHA.
+      # Images are always tagged with the short commit hash of the built commit.
       - name: Resolve image tag
         id: tag
         run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            value="${{ github.ref_name }}"
-          else
-            value="$(git rev-parse --short=12 HEAD)"
-          fi
+          value="$(git rev-parse --short HEAD)"
           echo "value=$value" >> "$GITHUB_OUTPUT"
           echo "Image tag: $value"
 

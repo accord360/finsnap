@@ -239,7 +239,13 @@ jobs:
           } > "${body_file}"
 
           title="deploy(${DEPLOY_ENV}): finsnap images ${TAG}"
-          gh pr create --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" --head "${branch}" \
-            --title "${title}" --body-file "${body_file}" \
-            || gh pr edit "${branch}" --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" \
-                 --title "${title}" --body-file "${body_file}"
+          head="${OWNER}:${branch}"
+          pr_url="$(gh pr list --repo "${INFRA_REPO}" --state open --base "${BASE_BRANCH}" --head "${head}" --json url --jq '.[0].url')"
+
+          if [ -n "${pr_url}" ]; then
+            gh pr edit "${pr_url}" --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" \
+              --title "${title}" --body-file "${body_file}"
+          else
+            gh pr create --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" --head "${head}" \
+              --title "${title}" --body-file "${body_file}"
+          fi

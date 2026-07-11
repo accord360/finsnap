@@ -31,9 +31,9 @@ const DEFAULT_API_BASE: &str = "http://localhost:3001";
 
 /// Resolve the finsnap-api base URL once, lazily.
 ///
-/// On deployed web builds the app is served under `/finsnap` and the API under
-/// `/finsnap/api` on the *same* host, so we derive the absolute base from the
-/// browser origin at runtime (e.g. `https://dev.awwwkshay.com/finsnap/api`).
+/// On deployed web builds the app is served at the root of a dedicated host and
+/// the API under `/api` on the *same* host, so we derive the absolute base from
+/// the browser origin at runtime (e.g. `https://finsnap.dev.awwwkshay.com/api`).
 /// Local web development is different: `dx serve`/Docker serve the UI on
 /// localhost while the API listens on port 3001, so local browser origins use
 /// the build-time `FINSNAP_API_BASE` or the localhost default.
@@ -50,7 +50,7 @@ fn resolved_api_base() -> &'static str {
             let hostname = location.hostname().unwrap_or_default();
             if hostname != "localhost" && hostname != "127.0.0.1" {
                 if let Ok(origin) = location.origin() {
-                    return format!("{origin}/finsnap/api");
+                    return format!("{origin}/api");
                 }
             }
         }

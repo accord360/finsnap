@@ -3,7 +3,7 @@ name: CD
 # Two stages:
 #   1. build  — build + push the api/web images to GHCR, tagged with the short
 #      commit hash of the built commit.
-#   2. deploy — open a PR on the finsnap-infra repo bumping the ArgoCD image tags,
+#   2. deploy — open a PR on the awwwkshay-infra repo bumping the ArgoCD image tags,
 #      with a changelog of what is shipping. Merging the PR lets ArgoCD roll the
 #      new images out. No cluster creds live here; ArgoCD holds the only connection.
 #
@@ -35,7 +35,7 @@ env:
   OWNER: awwwkshay
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
-  INFRA_REPO: awwwkshay/finsnap-infra
+  INFRA_REPO: awwwkshay/awwwkshay-infra
   KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap
 
 jobs:
@@ -133,7 +133,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: ${{ needs.build.outputs.deploy_env }}
-    # The bump is proposed as a PR on the finsnap-infra repo against the branch
+    # The bump is proposed as a PR on the awwwkshay-infra repo against the branch
     # that environment tracks (dev->dev, qa->qa, prod->main); a human merges it
     # and ArgoCD rolls the new images out.
     env:
@@ -143,7 +143,7 @@ jobs:
       # from its env name, so: prod -> main, otherwise the env name itself.
       BASE_BRANCH: ${{ needs.build.outputs.deploy_env == 'prod' && 'main' || needs.build.outputs.deploy_env }}
     steps:
-      - name: Checkout finsnap-infra
+      - name: Checkout awwwkshay-infra
         uses: actions/checkout@v4
         with:
           repository: ${{ env.INFRA_REPO }}

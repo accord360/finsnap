@@ -7,17 +7,13 @@ name: CD
 #      with a changelog of what is shipping. Merging the PR lets ArgoCD roll the
 #      new images out. No cluster creds live here; ArgoCD holds the only connection.
 #
-# Deploy a version tag on demand via "Run workflow" (workflow_dispatch), choosing
-# the GitHub Environment whose vars/secrets feed the build. Auto-deploys only for
-# v* tags.
+# Runs only on demand via "Run workflow" (workflow_dispatch): pick the target
+# GitHub Environment (whose vars/secrets feed the build) and the commit to ship.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       environment:
-        description: "GitHub Environment to use for vars/secrets"
+        description: "GitHub Environment to build/deploy for"
         type: choice
         required: true
         default: dev
@@ -25,8 +21,8 @@ on:
           - dev
           - qa
           - prod
-      tag:
-        description: "Version tag to build and deploy, e.g. v1.2.3"
+      commit:
+        description: "Commit SHA to build and deploy (image is tagged with its short SHA)"
         required: true
         type: string
 
@@ -46,9 +42,9 @@ jobs:
   build:
     name: Build and push images
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
+    environment: ${{ inputs.environment }}
     env:
-      GITHUB_ENV_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'prod' }}
+      GITHUB_ENV_NAME: ${{ inputs.environment }}
       FINSNAP_API_BASE: ${{ vars.FINSNAP_API_BASE || '' }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID || '' }}
       GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID || '' }}
@@ -63,23 +59,10 @@ jobs:
           echo "value=${GITHUB_ENV_NAME}" >> "$GITHUB_OUTPUT"
           echo "Deployment environment: ${GITHUB_ENV_NAME}"
 
-      - name: Validate requested tag
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          case "${{ inputs.tag }}" in
-            v*) ;;
-            *)
-              echo "workflow_dispatch deployments must use a v* tag, got '${{ inputs.tag }}'" >&2
-              exit 1
-              ;;
-          esac
-
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Manual runs deploy the requested v* tag. Tag-triggered runs deploy
-          # the tag that started the workflow.
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ inputs.commit }}
           fetch-depth: 0
 
       # Images are always tagged with the short commit hash of the built commit.
@@ -150,12 +133,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: ${{ needs.build.outputs.deploy_env }}
-    # Only deploy automatically from version tags, or from a manual run. The bump
-    # is proposed as a PR on the finsnap-infra repo; a human merges it and ArgoCD
-    # rolls the new images out.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.ref_type == 'tag'
+    # The bump is proposed as a PR on the finsnap-infra repo; a human merges it
+    # and ArgoCD rolls the new images out.
     env:
       TAG: ${{ needs.build.outputs.image_tag }}
       DEPLOY_ENV: ${{ needs.build.outputs.deploy_env }}
@@ -173,7 +152,7 @@ jobs:
       - name: Checkout finsnap-mono
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ inputs.commit }}
           fetch-depth: 0
           path: mono
 

@@ -133,17 +133,21 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: ${{ needs.build.outputs.deploy_env }}
-    # The bump is proposed as a PR on the finsnap-infra repo; a human merges it
+    # The bump is proposed as a PR on the finsnap-infra repo against the branch
+    # that environment tracks (dev->dev, qa->qa, prod->main); a human merges it
     # and ArgoCD rolls the new images out.
     env:
       TAG: ${{ needs.build.outputs.image_tag }}
       DEPLOY_ENV: ${{ needs.build.outputs.deploy_env }}
+      # Infra branch this env's PR targets (and ArgoCD tracks). Only prod differs
+      # from its env name, so: prod -> main, otherwise the env name itself.
+      BASE_BRANCH: ${{ needs.build.outputs.deploy_env == 'prod' && 'main' || needs.build.outputs.deploy_env }}
     steps:
       - name: Checkout finsnap-infra
         uses: actions/checkout@v4
         with:
           repository: ${{ env.INFRA_REPO }}
-          ref: main
+          ref: ${{ env.BASE_BRANCH }}
           token: ${{ secrets.INFRA_REPO_TOKEN }}
           path: infra
 
@@ -235,7 +239,7 @@ jobs:
           } > "${body_file}"
 
           title="deploy(${DEPLOY_ENV}): finsnap images ${TAG}"
-          gh pr create --repo "${INFRA_REPO}" --base main --head "${branch}" \
+          gh pr create --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" --head "${branch}" \
             --title "${title}" --body-file "${body_file}" \
-            || gh pr edit "${branch}" --repo "${INFRA_REPO}" \
+            || gh pr edit "${branch}" --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" \
                  --title "${title}" --body-file "${body_file}"

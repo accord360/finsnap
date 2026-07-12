@@ -1,4 +1,4 @@
-name: CD
+name: Build & Push Docker Image and Create Infra PR
 
 # Two stages:
 #   1. build  — build + push the api/web images to GHCR, tagged with the short
@@ -8,7 +8,10 @@ name: CD
 #      new images out. No cluster creds live here; ArgoCD holds the only connection.
 #
 # Runs only on demand via "Run workflow" (workflow_dispatch): pick the target
-# GitHub Environment (whose vars/secrets feed the build) and the commit to ship.
+# GitHub Environment (whose vars/secrets feed the build). The commit to ship is
+# the HEAD of whatever branch you choose in the "Use workflow from" selector —
+# so only pushed branches can be deployed (no arbitrary/local SHAs). The image
+# is tagged with that branch HEAD's short SHA.
 on:
   workflow_dispatch:
     inputs:
@@ -21,10 +24,6 @@ on:
           - dev
           - qa
           - prod
-      commit:
-        description: "Commit SHA to build and deploy (image is tagged with its short SHA)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -62,7 +61,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
           fetch-depth: 0
 
       # Images are always tagged with the short commit hash of the built commit.
@@ -156,7 +154,6 @@ jobs:
       - name: Checkout finsnap-mono
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
           fetch-depth: 0
           path: mono
 

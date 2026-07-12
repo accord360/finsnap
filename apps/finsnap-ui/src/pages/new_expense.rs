@@ -810,6 +810,7 @@ fn submit_expenses(
                     .write()
                     .set_expense_uuid(local_id, response.expense.id.to_string());
                 saving.set(false);
+                navigator().push(Route::Expenses {});
             }
             Err(msg) => {
                 error.set(Some(msg));
@@ -911,6 +912,10 @@ fn submit_update_expense(
             }
         }
         saving.set(false);
+        // Stay on the form if the save failed so the error stays visible.
+        if error.read().is_none() {
+            navigator().push(Route::Expenses {});
+        }
     });
 }
 

@@ -387,6 +387,11 @@ fn submit_create_group(
                     }
                 }
                 saving.set(false);
+                // Only leave for the list once everything landed cleanly; a
+                // member add that failed leaves the error visible on the form.
+                if error.read().is_none() {
+                    navigator().push(Route::Groups {});
+                }
             }
             Err(msg) => {
                 error.set(Some(msg));
@@ -417,6 +422,7 @@ fn submit_update_group(
                 selected_members.iter().map(|user| user.id).collect(),
             );
             saving.set(false);
+            navigator().push(Route::Groups {});
             return;
         }
 
@@ -471,5 +477,6 @@ fn submit_update_group(
             selected_members.iter().map(|user| user.id).collect(),
         );
         saving.set(false);
+        navigator().push(Route::Groups {});
     });
 }

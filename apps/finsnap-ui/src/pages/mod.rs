@@ -1,7 +1,6 @@
 pub mod activity;
 pub mod balances;
 pub mod dashboard;
-pub mod expenses;
 pub mod friend_detail;
 pub mod group_detail;
 pub mod group_form;

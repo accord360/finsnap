@@ -2,5 +2,6 @@
 // `mod.rs` is the module entry point — it declares which submodules exist.
 pub mod expense;
 pub mod group;
+pub mod preferences;
 pub mod settlement;
 pub mod user;

@@ -12,6 +12,7 @@ pub use finsnap_shared::expense::{
 pub use finsnap_shared::group::{
     AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
 };
+pub use finsnap_shared::preferences::{Preferences, UserPreferences};
 pub use finsnap_shared::settlement::CreateSettlementRequest;
 pub use finsnap_shared::settlement::Settlement;
 pub use finsnap_shared::user::{User, UserBalances};
@@ -395,6 +396,31 @@ pub async fn fetch_expense(id: &str) -> Result<ExpenseResponse, String> {
 
 pub async fn fetch_balances() -> Result<UserBalances, String> {
     let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/balances"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn fetch_preferences() -> Result<UserPreferences, String> {
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/preferences"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn update_preferences(body: &Preferences) -> Result<UserPreferences, String> {
+    let resp = auth_request(reqwest::Method::PUT, format!("{API_BASE}/preferences"))
+        .json(body)
         .send()
         .await
         .map_err(|e| e.to_string())?;

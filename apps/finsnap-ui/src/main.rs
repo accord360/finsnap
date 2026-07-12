@@ -133,6 +133,7 @@ fn AppLayout() -> Element {
     let state = use_context_provider(|| Signal::new(AppState::loading_state()));
     use_context_provider(|| Signal::new(ModalState::default()));
     let auth = use_context::<Signal<AuthState>>();
+    let prefs = use_context::<Signal<PreferencesState>>();
 
     // Load from API once on mount; the guard prevents re-fetching after state is loaded.
     use_effect(move || {
@@ -145,7 +146,11 @@ fn AppLayout() -> Element {
         };
         let mut s = state;
         let mut auth_state = auth;
+        let mut preferences_state = prefs;
         spawn(async move {
+            if let Ok(remote_prefs) = api::fetch_preferences().await {
+                preferences_state.write().set(remote_prefs.preferences());
+            }
             let loaded = AppState::from_api(session.user_id, session.name).await;
             if loaded.current_user_uuid.is_empty() {
                 auth_state.write().clear();

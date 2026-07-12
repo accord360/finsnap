@@ -3,5 +3,6 @@
 // without breaking your API contract — same principle as Go's request/response structs.
 pub mod expense;
 pub mod group;
+pub mod preferences;
 pub mod settlement;
 pub mod user;

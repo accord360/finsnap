@@ -7,5 +7,6 @@
 // less indirection for a project of this size.
 pub mod expense_repo;
 pub mod group_repo;
+pub mod preferences_repo;
 pub mod settlement_repo;
 pub mod user_repo;

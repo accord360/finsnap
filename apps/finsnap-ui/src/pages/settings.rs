@@ -81,6 +81,11 @@ pub fn Settings() -> Element {
                                         let mut updated = current;
                                         updated.currency = next;
                                         prefs.write().update(updated);
+                                        spawn(async move {
+                                            if let Err(err) = api::update_preferences(&updated).await {
+                                                tracing::warn!("failed to save preferences: {err}");
+                                            }
+                                        });
                                     },
                                     for c in currencies.iter() {
                                         option {
@@ -107,6 +112,11 @@ pub fn Settings() -> Element {
                                         let mut updated = current;
                                         updated.theme = next;
                                         prefs.write().update(updated);
+                                        spawn(async move {
+                                            if let Err(err) = api::update_preferences(&updated).await {
+                                                tracing::warn!("failed to save preferences: {err}");
+                                            }
+                                        });
                                     },
                                     for t in themes.iter() {
                                         option {
@@ -133,6 +143,11 @@ pub fn Settings() -> Element {
                                         let mut updated = current;
                                         updated.notifications = next;
                                         prefs.write().update(updated);
+                                        spawn(async move {
+                                            if let Err(err) = api::update_preferences(&updated).await {
+                                                tracing::warn!("failed to save preferences: {err}");
+                                            }
+                                        });
                                     },
                                 }
                             }

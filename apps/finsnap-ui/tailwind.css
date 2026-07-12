@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+/* Horizontal action rows (e.g. friend detail) scroll on narrow screens without
+   showing a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

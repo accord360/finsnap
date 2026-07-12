@@ -810,7 +810,7 @@ fn submit_expenses(
                     .write()
                     .set_expense_uuid(local_id, response.expense.id.to_string());
                 saving.set(false);
-                navigator().push(Route::Expenses {});
+                navigator().push(expense_destination_route(local_group_id));
             }
             Err(msg) => {
                 error.set(Some(msg));
@@ -914,9 +914,15 @@ fn submit_update_expense(
         saving.set(false);
         // Stay on the form if the save failed so the error stays visible.
         if error.read().is_none() {
-            navigator().push(Route::Expenses {});
+            navigator().push(expense_destination_route(local_group_id));
         }
     });
+}
+
+fn expense_destination_route(group_id: Option<u32>) -> Route {
+    Route::GroupDetail {
+        id: group_id.unwrap_or(NON_GROUP_EXPENSES_GROUP_ID),
+    }
 }
 
 fn round_cents(value: f64) -> f64 {

@@ -1,1 +1,1 @@
-pub use finsnap_shared::settlement::CreateSettlementRequest;
+pub use finsnap_shared::settlement::SettlementView;

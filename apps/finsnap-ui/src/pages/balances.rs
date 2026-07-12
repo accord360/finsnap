@@ -1,13 +1,11 @@
-use crate::{api, components::page_header::PageHeader, models::Friend, state::AppState, theme};
+use crate::{components::page_header::PageHeader, models::Friend, state::AppState, theme, Route};
 use dioxus::prelude::*;
 use dioxus_icons::lucide::{CircleCheck as CircleCheckIcon, Scale as ScaleIcon};
 
-/// Balances page: shows the net position with every user you have a balance
-/// relationship with — either they owe you, or you owe them. Replaces the old
-/// "Friends" tab. The underlying data comes from the `/balances` endpoint and
-/// is stored in `AppState.friends` (each entry carries a signed balance).
+/// Friends page: shows every user connected by an expense and their current
+/// relation: owes you, you owe, or settled up.
 #[component]
-pub fn Balances() -> Element {
+pub fn Friends() -> Element {
     let state = use_context::<Signal<AppState>>();
     let friends = state.read().friends.clone();
 
@@ -15,19 +13,17 @@ pub fn Balances() -> Element {
     let total_owe = state.read().total_owe();
     let net = state.read().net_balance();
 
-    // Split into "owes you" and "you owe" so the user can see direction at a
-    // glance. Users with a zero balance are hidden — there's no relation.
-    let (owes_you, you_owe): (Vec<&Friend>, Vec<&Friend>) = friends
-        .iter()
-        .filter(|f| f.balance != 0.0)
-        .partition(|f| f.balance > 0.0);
+    let (owes_you, not_owed): (Vec<&Friend>, Vec<&Friend>) =
+        friends.iter().partition(|f| f.balance > 0.0);
+    let (you_owe, settled): (Vec<&Friend>, Vec<&Friend>) =
+        not_owed.into_iter().partition(|f| f.balance < 0.0);
 
     rsx! {
         div { class: "page-shell flex h-full min-h-0 flex-col",
             PageHeader {
                 div {
-                    h1 { class: "text-xl font-bold text-gray-900", "Balances" }
-                    p { class: "text-xs text-gray-400 mt-0.5", "What you're owed and what you owe" }
+                    h1 { class: "text-xl font-bold text-gray-900", "Friends" }
+                    p { class: "text-xs text-gray-400 mt-0.5", "Who owes you, who you owe, and who is settled up" }
                 }
             }
 
@@ -51,8 +47,8 @@ pub fn Balances() -> Element {
                 if friends.is_empty() {
                     div { class: "{theme::CARD} py-16 text-center",
                         div { class: "mb-3 flex justify-center", ScaleIcon { size: 40, class: "text-gray-300" } }
-                        p { class: "text-gray-500 font-medium", "No balances yet" }
-                        p { class: "text-sm text-gray-400 mt-1", "Add an expense to start tracking balances" }
+                        p { class: "text-gray-500 font-medium", "No friends yet" }
+                        p { class: "text-sm text-gray-400 mt-1", "Add an expense with someone to start tracking" }
                     }
                 } else {
                     // Owes you
@@ -79,12 +75,20 @@ pub fn Balances() -> Element {
                         }
                     }
 
-                    // All settled
-                    if owes_you.is_empty() && you_owe.is_empty() {
+                    if !settled.is_empty() {
+                        section { class: "mt-6",
+                            h2 { class: "text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3", "Settled up ({settled.len()})" }
+                            div { class: "space-y-3",
+                                for f in settled.iter() {
+                                    BalanceCard { friend: (*f).clone() }
+                                }
+                            }
+                        }
+                    } else if owes_you.is_empty() && you_owe.is_empty() {
                         div { class: "{theme::CARD} py-12 text-center",
                             div { class: "mb-2 flex justify-center", CircleCheckIcon { size: 36, class: "text-emerald-500" } }
                             p { class: "text-gray-500 font-medium", "All settled up" }
-                            p { class: "text-sm text-gray-400 mt-1", "You don't owe anyone and nobody owes you" }
+                            p { class: "text-sm text-gray-400 mt-1", "Your friends are settled" }
                         }
                     }
                 }
@@ -103,68 +107,69 @@ fn net_color(net: f64) -> &'static str {
 
 #[component]
 fn BalanceCard(friend: Friend) -> Element {
-    let state = use_context::<Signal<AppState>>();
     let uid = friend.user.id;
-    let can_settle = friend.balance != 0.0;
     let owes_you = friend.balance > 0.0;
 
     rsx! {
-        div { class: "bg-white rounded-xl border border-gray-100 shadow-sm px-4 sm:px-5 py-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
-            div { class: "flex min-w-0 items-center gap-3 sm:gap-4",
-                div {
-                    class: "w-11 h-11 rounded-full flex items-center justify-center text-white font-bold",
-                    style: "background-color: {friend.user.color}",
-                    "{friend.user.initials}"
+        Link { to: Route::FriendDetail { id: uid }, class: "block bg-white rounded-xl border border-gray-100 shadow-sm px-4 sm:px-5 py-4 transition-colors hover:bg-gray-50",
+        div { class: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+            div { class: "min-w-0 flex-1",
+                div { class: "flex min-w-0 items-center gap-3 sm:gap-4",
+                    div {
+                        class: "w-11 h-11 rounded-full flex items-center justify-center text-white font-bold",
+                        style: "background-color: {friend.user.color}",
+                        "{friend.user.initials}"
+                    }
+                    div { class: "min-w-0",
+                        p { class: "font-semibold text-gray-900 truncate", "{friend.user.name}" }
+                        p { class: "text-xs text-gray-400 mt-0.5", "{friend.last_activity}" }
+                    }
                 }
-                div { class: "min-w-0",
-                    p { class: "font-semibold text-gray-900 truncate", "{friend.user.name}" }
-                    p { class: "text-xs text-gray-400 mt-0.5", "{friend.last_activity}" }
+                if !friend.group_statuses.is_empty() {
+                    div { class: "mt-3 space-y-1.5 pl-14",
+                        for status in friend.group_statuses.iter() {
+                            div { key: "{status.group_id}", class: "text-xs",
+                                GroupStatus {
+                                    friend_name: friend.user.name.clone(),
+                                    group_name: status.group_name.clone(),
+                                    balance: status.balance,
+                                }
+                            }
+                        }
+                    }
                 }
             }
             div { class: "flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-5",
                 div { class: "text-left sm:text-right",
                     if owes_you {
                         p { class: "text-sm font-semibold {theme::TEXT_POSITIVE}", "owes you {crate::money::format(friend.balance)}" }
-                    } else {
+                    } else if friend.balance < 0.0 {
                         p { class: "text-sm font-semibold {theme::TEXT_NEGATIVE}", "you owe {crate::money::format((-friend.balance).abs())}" }
-                    }
-                }
-                if can_settle {
-                    button {
-                        class: "bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap",
-                        onclick: move |_| {
-                            let Some(settlement) = state.read().settlement_draft(uid) else {
-                                return;
-                            };
-                            spawn(async move {
-                                let mut state = state;
-                                let Ok(payer_id) = settlement.payer_uuid.parse::<uuid::Uuid>() else {
-                                    return;
-                                };
-                                let Ok(payee_id) = settlement.payee_uuid.parse::<uuid::Uuid>() else {
-                                    return;
-                                };
-                                // Record the settlement server-side first; only mirror it into
-                                // local state once it's persisted, otherwise the card would
-                                // unmount (its balance hits zero) and cancel this request.
-                                match api::create_settlement(&api::CreateSettlementRequest {
-                                    payer_id,
-                                    payee_id,
-                                    amount: rust_decimal::Decimal::try_from(settlement.amount)
-                                        .unwrap_or_default(),
-                                    note: Some(settlement.note),
-                                })
-                                .await
-                                {
-                                    Ok(_) => state.write().apply_settlement(uid),
-                                    Err(err) => tracing::error!("failed to record settlement: {err}"),
-                                }
-                            });
-                        },
-                        "Settle up"
+                    } else {
+                        p { class: "text-sm font-semibold text-gray-400", "settled up" }
                     }
                 }
             }
         }
+        }
+    }
+}
+
+#[component]
+fn GroupStatus(friend_name: String, group_name: String, balance: f64) -> Element {
+    if balance > 0.0 {
+        rsx! {
+            p { class: "font-semibold {theme::TEXT_POSITIVE}",
+                "{friend_name} owes you {crate::money::format(balance)} for \"{group_name}\""
+            }
+        }
+    } else if balance < 0.0 {
+        rsx! {
+            p { class: "font-semibold {theme::TEXT_NEGATIVE}",
+                "You owe {friend_name} {crate::money::format(balance.abs())} for \"{group_name}\""
+            }
+        }
+    } else {
+        rsx! {}
     }
 }

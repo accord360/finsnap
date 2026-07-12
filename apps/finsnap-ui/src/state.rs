@@ -4,20 +4,14 @@ use crate::theme::avatar_color;
 pub const NON_GROUP_EXPENSES_GROUP_ID: u32 = 0;
 pub const NON_GROUP_EXPENSES_GROUP_NAME: &str = "Non Group Expenses";
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct SettlementDraft {
-    pub payer_uuid: String,
-    pub payee_uuid: String,
-    pub amount: f64,
-    pub note: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ModalState {
     pub show_add_expense: bool,
     pub preset_group_id: Option<u32>,
     pub edit_expense_id: Option<u32>,
     pub show_edit_group: Option<u32>,
+    /// Friend id whose smart settle-up modal is open, if any.
+    pub show_settle_up: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +22,7 @@ pub struct AppState {
     pub users: Vec<User>,
     pub groups: Vec<Group>,
     pub expenses: Vec<Expense>,
+    pub settlements: Vec<Settlement>,
     pub friends: Vec<Friend>,
     pub activity: Vec<ActivityItem>,
     pub next_id: u32,
@@ -49,6 +44,7 @@ impl AppState {
             users: vec![],
             groups: vec![],
             expenses: vec![],
+            settlements: vec![],
             friends: vec![],
             activity: vec![],
             next_id: 1,
@@ -235,7 +231,7 @@ impl AppState {
             }
         };
 
-        let friends: Vec<Friend> = balances
+        let mut friends: Vec<Friend> = balances
             .balances
             .iter()
             .enumerate()
@@ -261,26 +257,99 @@ impl AppState {
                     id: (i + 1) as u32,
                     user,
                     balance: -b.amount.to_f64().unwrap_or(0.0),
+                    group_statuses: vec![],
                     last_activity: "recently".to_string(),
                 }
             })
             .collect();
 
-        let settlements = crate::api::list_settlements().await.unwrap_or_default();
+        let mut related_user_ids = Vec::<u32>::new();
+        for expense in expenses.iter() {
+            for user_id in expense
+                .payments
+                .iter()
+                .map(|payment| payment.user_id)
+                .chain(expense.splits.iter().map(|split| split.user_id))
+            {
+                if user_id != current_user.id && !related_user_ids.contains(&user_id) {
+                    related_user_ids.push(user_id);
+                }
+            }
+        }
+
+        for user_id in related_user_ids {
+            if friends.iter().any(|friend| friend.user.id == user_id) {
+                continue;
+            }
+            if let Some(user) = users.iter().find(|user| user.id == user_id).cloned() {
+                friends.push(Friend {
+                    id: user.id,
+                    user,
+                    balance: 0.0,
+                    group_statuses: vec![],
+                    last_activity: "settled up".to_string(),
+                });
+            }
+        }
+
+        let api_settlements = crate::api::list_settlements().await.unwrap_or_default();
+        let settlements: Vec<Settlement> = api_settlements
+            .iter()
+            .filter_map(|settlement| {
+                use rust_decimal::prelude::ToPrimitive;
+                let payer_id = uuid_to_id.get(&settlement.payer_id.to_string()).copied()?;
+                let payee_id = uuid_to_id.get(&settlement.payee_id.to_string()).copied()?;
+                Some(Settlement {
+                    payer_id,
+                    payee_id,
+                    amount: settlement.amount.to_f64().unwrap_or(0.0),
+                    group_id: settlement
+                        .group_id
+                        .and_then(|gid| group_uuid_to_id.get(&gid.to_string()).copied()),
+                })
+            })
+            .collect();
+        apply_friend_group_statuses(
+            &mut friends,
+            &groups,
+            &expenses,
+            &settlements,
+            current_user.id,
+        );
+        // A single payment can split into several settlement allocation rows;
+        // the activity feed shows one entry per payment, so aggregate the
+        // allocation amounts back up by payment id (api order is newest-first).
         let mut activity_entries: Vec<(String, ActivityItem)> = Vec::new();
-        for settlement in settlements.iter().take(20) {
+        let mut payment_order: Vec<String> = Vec::new();
+        let mut payments_agg: std::collections::HashMap<String, (String, String, String, f64)> =
+            std::collections::HashMap::new();
+        for settlement in api_settlements.iter() {
             use rust_decimal::prelude::ToPrimitive;
+            let key = settlement.payment_id.to_string();
+            let entry = payments_agg.entry(key.clone()).or_insert_with(|| {
+                payment_order.push(key.clone());
+                (
+                    settlement.payer_id.to_string(),
+                    settlement.payee_id.to_string(),
+                    settlement.created_at.to_string(),
+                    0.0,
+                )
+            });
+            entry.3 += settlement.amount.to_f64().unwrap_or(0.0);
+        }
+        for key in payment_order.iter().take(20) {
+            let (payer_uuid, payee_uuid, created_at, amount) = &payments_agg[key];
             let payer_name = users
                 .iter()
-                .find(|user| user.uuid == settlement.payer_id.to_string())
+                .find(|user| &user.uuid == payer_uuid)
                 .map(|user| user.name.clone())
                 .unwrap_or_else(|| "Someone".to_string());
             let payee_name = users
                 .iter()
-                .find(|user| user.uuid == settlement.payee_id.to_string())
+                .find(|user| &user.uuid == payee_uuid)
                 .map(|user| user.name.clone())
                 .unwrap_or_else(|| "someone".to_string());
-            let current_user_paid = settlement.payer_id.to_string() == current_user_uuid;
+            let current_user_paid = payer_uuid == &current_user_uuid;
             let description = if current_user_paid {
                 format!("You settled up with {payee_name}")
             } else {
@@ -289,13 +358,13 @@ impl AppState {
             let id = next_id;
             next_id += 1;
             activity_entries.push((
-                settlement.created_at.to_string(),
+                created_at.clone(),
                 ActivityItem {
                     id,
                     description,
                     sub_description: format!("{payer_name} paid {payee_name}"),
-                    amount: settlement.amount.to_f64(),
-                    date: parse_date(&settlement.created_at.to_string()),
+                    amount: Some(*amount),
+                    date: parse_date(created_at),
                     activity_type: ActivityType::SettlementRecorded,
                 },
             ));
@@ -335,6 +404,7 @@ impl AppState {
             users,
             groups,
             expenses,
+            settlements,
             friends,
             activity,
             next_id,
@@ -599,52 +669,118 @@ impl AppState {
         self.recalculate_group_balances();
     }
 
-    /// Builds the settlement payload for a friend without mutating any state.
-    /// The local balance is only zeroed via [`AppState::apply_settlement`] once
-    /// the server has recorded it, so a failed request doesn't leave the UI
-    /// claiming a settlement that never reached the DB.
-    pub fn settlement_draft(&self, friend_id: u32) -> Option<SettlementDraft> {
-        let f = self.friends.iter().find(|f| f.user.id == friend_id)?;
-        if f.balance == 0.0 {
+    /// Builds the payment payload for settling the given buckets with a friend.
+    /// `friend_owes_you` sets the money direction (true ⇒ friend pays you);
+    /// `allocations` are `(group_id, amount)` pairs where `None` group is the
+    /// non-group bucket and each amount is a positive magnitude. Returns `None`
+    /// if there is nothing meaningful to settle.
+    pub fn build_payment_request(
+        &self,
+        friend_id: u32,
+        friend_owes_you: bool,
+        allocations: &[(Option<u32>, f64)],
+    ) -> Option<crate::api::CreatePaymentRequest> {
+        use rust_decimal::prelude::FromPrimitive;
+        let friend = self.friends.iter().find(|f| f.user.id == friend_id)?;
+        let (payer_uuid, payee_uuid) = if friend_owes_you {
+            (friend.user.uuid.clone(), self.current_user_uuid.clone())
+        } else {
+            (self.current_user_uuid.clone(), friend.user.uuid.clone())
+        };
+        let payer_id = payer_uuid.parse::<uuid::Uuid>().ok()?;
+        let payee_id = payee_uuid.parse::<uuid::Uuid>().ok()?;
+
+        let allocations: Vec<crate::api::SettlementAllocationInput> = allocations
+            .iter()
+            .filter(|(_, amount)| *amount > 0.005)
+            .filter_map(|(group_id, amount)| {
+                let group_uuid = match group_id {
+                    Some(gid) => Some(
+                        self.groups
+                            .iter()
+                            .find(|g| g.id == *gid)?
+                            .uuid
+                            .parse::<uuid::Uuid>()
+                            .ok()?,
+                    ),
+                    None => None,
+                };
+                Some(crate::api::SettlementAllocationInput {
+                    group_id: group_uuid,
+                    amount: rust_decimal::Decimal::from_f64(*amount).unwrap_or_default(),
+                })
+            })
+            .collect();
+
+        if allocations.is_empty() {
             return None;
         }
-        let was_positive = f.balance > 0.0;
-        let (payer_uuid, payee_uuid) = if was_positive {
-            (f.user.uuid.clone(), self.current_user_uuid.clone())
-        } else {
-            (self.current_user_uuid.clone(), f.user.uuid.clone())
-        };
-        let note = if was_positive {
-            format!("{} settled up", f.user.name)
-        } else {
-            format!("You settled up with {}", f.user.name)
-        };
-        Some(SettlementDraft {
-            payer_uuid,
-            payee_uuid,
-            amount: f.balance.abs(),
-            note,
+        Some(crate::api::CreatePaymentRequest {
+            payer_id,
+            payee_id,
+            note: None,
+            allocations,
         })
     }
 
-    /// Applies a recorded settlement locally: zeroes the friend's balance and
-    /// prepends an activity entry. Call this only after the server has accepted
-    /// the settlement.
-    pub fn apply_settlement(&mut self, friend_id: u32) {
-        let Some(f) = self.friends.iter_mut().find(|f| f.user.id == friend_id) else {
+    /// Applies a recorded payment locally: pushes the settlement allocations,
+    /// moves the friend's balance toward zero, refreshes group statuses, and
+    /// prepends a single activity entry. Call only after the server accepts it.
+    pub fn apply_payment(
+        &mut self,
+        friend_id: u32,
+        friend_owes_you: bool,
+        allocations: &[(Option<u32>, f64)],
+    ) {
+        let Some(friend) = self.friends.iter().find(|f| f.user.id == friend_id) else {
             return;
         };
-        if f.balance == 0.0 {
+        let total: f64 = allocations
+            .iter()
+            .filter(|(_, amount)| *amount > 0.005)
+            .map(|(_, amount)| amount)
+            .sum();
+        if total < 0.005 {
             return;
         }
-        let amt = f.balance.abs();
-        let was_positive = f.balance > 0.0;
-        let desc = if was_positive {
-            format!("{} settled up", f.user.name)
+        let friend_name = friend.user.name.clone();
+        let (payer_id, payee_id) = if friend_owes_you {
+            (friend_id, self.current_user.id)
         } else {
-            format!("You settled up with {}", f.user.name)
+            (self.current_user.id, friend_id)
         };
-        f.balance = 0.0;
+        for (group_id, amount) in allocations.iter() {
+            if *amount <= 0.005 {
+                continue;
+            }
+            self.settlements.push(Settlement {
+                payer_id,
+                payee_id,
+                amount: *amount,
+                group_id: *group_id,
+            });
+        }
+        if let Some(friend) = self.friends.iter_mut().find(|f| f.user.id == friend_id) {
+            let signed = if friend_owes_you { total } else { -total };
+            friend.balance = round_cents(friend.balance - signed);
+            friend.last_activity = today_label();
+        }
+        let groups = self.groups.clone();
+        let expenses = self.expenses.clone();
+        let settlements = self.settlements.clone();
+        apply_friend_group_statuses(
+            &mut self.friends,
+            &groups,
+            &expenses,
+            &settlements,
+            self.current_user.id,
+        );
+        self.recalculate_group_balances();
+        let desc = if friend_owes_you {
+            format!("{friend_name} settled up")
+        } else {
+            format!("You settled up with {friend_name}")
+        };
         let act_id = self.next_id;
         self.next_id += 1;
         self.activity.insert(
@@ -652,12 +788,45 @@ impl AppState {
             ActivityItem {
                 id: act_id,
                 description: desc,
-                sub_description: format!("{} settled", crate::money::format(amt)),
-                amount: Some(amt),
+                sub_description: format!("{} settled", crate::money::format(total)),
+                amount: Some(total),
                 date: today_label(),
                 activity_type: ActivityType::SettlementRecorded,
             },
         );
+    }
+
+    /// Net you↔friend balance for expenses not tied to any group, folding in the
+    /// non-group settlements (allocations with no `group_id`). Positive = friend
+    /// owes you. Keeps the friend detail sections summing to the overall balance.
+    pub fn non_group_balance_for_friend(&self, friend_id: u32) -> f64 {
+        let mut balance: f64 = self
+            .expenses
+            .iter()
+            .filter(|expense| expense.group_id.is_none())
+            .map(|expense| {
+                expense_balance_deltas(expense, self.current_user.id)
+                    .into_iter()
+                    .find_map(|(uid, delta)| (uid == friend_id).then_some(delta))
+                    .unwrap_or(0.0)
+            })
+            .sum();
+
+        for settlement in self.settlements.iter() {
+            // Only settlements with no group belong to the non-group bucket.
+            if settlement.group_id.is_some() {
+                continue;
+            }
+            if settlement.payer_id == self.current_user.id && settlement.payee_id == friend_id {
+                balance += settlement.amount;
+            } else if settlement.payee_id == self.current_user.id
+                && settlement.payer_id == friend_id
+            {
+                balance -= settlement.amount;
+            }
+        }
+
+        round_cents(balance)
     }
 
     fn recalculate_group_balances(&mut self) {
@@ -673,6 +842,26 @@ impl AppState {
             if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
                 group.your_balance += expense_effect_for_user(expense, self.current_user.id);
             }
+        }
+
+        for settlement in self.settlements.iter() {
+            // Only group-tagged settlements affect a group's balance.
+            let Some(group_id) = settlement.group_id else {
+                continue;
+            };
+            let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) else {
+                continue;
+            };
+
+            if settlement.payer_id == self.current_user.id {
+                group.your_balance += settlement.amount;
+            } else if settlement.payee_id == self.current_user.id {
+                group.your_balance -= settlement.amount;
+            }
+        }
+
+        for group in self.groups.iter_mut() {
+            group.your_balance = round_cents(group.your_balance);
         }
     }
 
@@ -697,6 +886,7 @@ impl AppState {
                     id: user.id,
                     user,
                     balance: round_cents(delta * direction),
+                    group_statuses: vec![],
                     last_activity: today_label(),
                 });
             }
@@ -732,7 +922,7 @@ impl AppState {
             your_balance: expenses
                 .iter()
                 .map(|expense| expense_effect_for_user(expense, self.current_user.id))
-                .sum(),
+                .sum::<f64>(),
         })
     }
 }
@@ -800,6 +990,82 @@ fn expense_balance_deltas(expense: &Expense, current_user_id: u32) -> Vec<(u32, 
             })
             .collect()
     }
+}
+
+fn apply_friend_group_statuses(
+    friends: &mut [Friend],
+    groups: &[Group],
+    expenses: &[Expense],
+    settlements: &[Settlement],
+    current_user_id: u32,
+) {
+    for friend in friends.iter_mut() {
+        friend.group_statuses = friend_group_statuses(
+            friend.user.id,
+            groups,
+            expenses,
+            settlements,
+            current_user_id,
+        );
+    }
+}
+
+fn friend_group_statuses(
+    friend_id: u32,
+    groups: &[Group],
+    expenses: &[Expense],
+    settlements: &[Settlement],
+    current_user_id: u32,
+) -> Vec<FriendGroupStatus> {
+    let mut balances = std::collections::HashMap::<u32, f64>::new();
+
+    for expense in expenses.iter() {
+        let Some(group_id) = expense.group_id else {
+            continue;
+        };
+        let delta = expense_balance_deltas(expense, current_user_id)
+            .into_iter()
+            .find_map(|(user_id, delta)| (user_id == friend_id).then_some(delta))
+            .unwrap_or(0.0);
+        let friend_in_expense = expense.payments.iter().any(|p| p.user_id == friend_id)
+            || expense.splits.iter().any(|s| s.user_id == friend_id);
+        if delta.abs() >= 0.005 || friend_in_expense {
+            *balances.entry(group_id).or_insert(0.0) += delta;
+        }
+    }
+
+    for settlement in settlements.iter() {
+        // `group_id` is recorded on the settlement now — `None` means it settled
+        // non-group expenses, so it belongs to no group section.
+        let Some(group_id) = settlement.group_id else {
+            continue;
+        };
+        let delta = if settlement.payer_id == current_user_id && settlement.payee_id == friend_id {
+            settlement.amount
+        } else if settlement.payee_id == current_user_id && settlement.payer_id == friend_id {
+            -settlement.amount
+        } else {
+            0.0
+        };
+        if delta.abs() >= 0.005 {
+            *balances.entry(group_id).or_insert(0.0) += delta;
+        }
+    }
+
+    let mut statuses: Vec<FriendGroupStatus> = balances
+        .into_iter()
+        .filter(|(_, balance)| balance.abs() >= 0.005)
+        .filter_map(|(group_id, balance)| {
+            let group = groups.iter().find(|group| group.id == group_id)?;
+            Some(FriendGroupStatus {
+                group_id,
+                group_name: group.name.clone(),
+                balance: round_cents(balance),
+            })
+        })
+        .collect();
+    statuses.sort_by(|a, b| a.group_name.cmp(&b.group_name));
+    statuses
 }
 
 /// Label for a user in shared contexts (who paid, splits, members, ...): the

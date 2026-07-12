@@ -62,7 +62,7 @@ pub fn Profile() -> Element {
                     }
 
                     div { class: "metric-grid surface-section",
-                        Metric { label: "Balances", value: friends_count.to_string() }
+                        Metric { label: "Friends", value: friends_count.to_string() }
                         Metric { label: "Groups", value: groups_count.to_string() }
                         Metric { label: "Net", value: format_balance(net) }
                     }
@@ -70,7 +70,7 @@ pub fn Profile() -> Element {
                     div { class: "surface-list",
                         ActionLink { to: Route::Settings {}, icon: rsx! { SettingsIcon { size: 20 } }, title: "Settings", subtitle: "Preferences and account controls" }
                         ActionLink { to: Route::Activity {}, icon: rsx! { ScrollTextIcon { size: 20 } }, title: "Activity", subtitle: "Recent expense and settlement history" }
-                        ActionLink { to: Route::Balances {}, icon: rsx! { ScaleIcon { size: 20 } }, title: "Balances", subtitle: "What you're owed and what you owe" }
+                        ActionLink { to: Route::Friends {}, icon: rsx! { ScaleIcon { size: 20 } }, title: "Friends", subtitle: "People you've shared expenses with" }
                     }
                 }
 

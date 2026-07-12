@@ -12,10 +12,13 @@ mod state;
 mod theme;
 
 use auth::AuthState;
-use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
+use components::{
+    bottom_nav::BottomNav, expense_modal::ExpenseModal, settle_modal::SettleUpModal,
+    sidebar::Sidebar,
+};
 use dioxus_icons::lucide::{LoaderCircle, SearchX};
 use pages::{
-    activity::Activity, balances::Balances, dashboard::Dashboard, expenses::Expenses,
+    activity::Activity, balances::Friends, dashboard::Dashboard, friend_detail::FriendDetail,
     group_detail::GroupDetail, group_form::GroupForm, groups::Groups, landing::Landing,
     new_expense::NewExpense, profile::Profile, settings::Settings,
 };
@@ -67,8 +70,6 @@ pub enum Route {
         GroupDetail { id: u32 },
         #[route("/groups/:id/edit")]
         EditGroup { id: u32 },
-        #[route("/expenses")]
-        Expenses {},
         #[route("/expenses/new")]
         NewExpenseRoot {},
         #[route("/expenses/:id/edit")]
@@ -76,7 +77,9 @@ pub enum Route {
         #[route("/groups/:id/expenses/new")]
         NewGroupExpense { id: u32 },
         #[route("/balances")]
-        Balances {},
+        Friends {},
+        #[route("/friends/:id")]
+        FriendDetail { id: u32 },
         #[route("/activity")]
         Activity {},
         #[route("/profile")]
@@ -162,6 +165,7 @@ fn AppLayout() -> Element {
 
     let modal = use_context::<Signal<ModalState>>();
     let show_modal = modal.read().show_add_expense;
+    let show_settle = modal.read().show_settle_up.is_some();
     let is_loading = state.read().loading;
 
     rsx! {
@@ -181,6 +185,9 @@ fn AppLayout() -> Element {
                 BottomNav {}
                 if show_modal {
                     ExpenseModal {}
+                }
+                if show_settle {
+                    SettleUpModal {}
                 }
             }
         }

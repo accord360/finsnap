@@ -31,11 +31,11 @@ pub fn Dashboard() -> Element {
 
             // Two-column grid
             div { class: "grid grid-cols-1 xl:grid-cols-2 gap-4 lg:gap-6 mb-4 lg:mb-6",
-                // Balances
+                // Friends
                 div { class: "bg-white rounded-xl border border-gray-100 shadow-sm",
                     div { class: "px-5 py-4 border-b border-gray-100 flex items-center justify-between",
-                        h2 { class: "font-semibold text-gray-900", "Balances" }
-                        Link { to: Route::Balances {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
+                        h2 { class: "font-semibold text-gray-900", "Friends" }
+                        Link { to: Route::Friends {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
                     }
                     div {
                         for f in friends.iter() {

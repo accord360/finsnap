@@ -18,7 +18,7 @@ use tracing::Level;
 use crate::{
     AppState,
     auth::middleware::require_auth,
-    handlers::{auth, balances, expenses, groups, preferences, settlements, users},
+    handlers::{auth, balances, expenses, groups, payments, preferences, settlements, users},
 };
 
 pub fn build(state: Arc<AppState>) -> Router {
@@ -88,10 +88,8 @@ pub fn build(state: Arc<AppState>) -> Router {
             axum::routing::delete(groups::remove_member),
         )
         .route("/groups/{id}/expenses", get(groups::list_group_expenses))
-        .route(
-            "/settlements",
-            post(settlements::create_settlement).get(settlements::list_settlements),
-        )
+        .route("/payments", post(payments::create_payment))
+        .route("/settlements", get(settlements::list_settlements))
         .route("/balances", get(balances::get_user_balances))
         .layer(from_fn_with_state(state.clone(), require_auth));
 

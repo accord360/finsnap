@@ -95,7 +95,25 @@ pub struct Friend {
     pub id: u32,
     pub user: User,
     pub balance: f64,
+    pub group_statuses: Vec<FriendGroupStatus>,
     pub last_activity: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FriendGroupStatus {
+    pub group_id: u32,
+    pub group_name: String,
+    pub balance: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settlement {
+    pub payer_id: u32,
+    pub payee_id: u32,
+    pub amount: f64,
+    /// `Some(group_id)` when this allocation settled a specific group; `None`
+    /// for a non-group (loose expenses) settlement.
+    pub group_id: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

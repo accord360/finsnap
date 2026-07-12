@@ -216,7 +216,8 @@ async fn expense_participant_via_group_membership(pool: PgPool) {
 
 #[sqlx::test]
 async fn settlements_scoped_to_user(pool: PgPool) {
-    use finsnap_api::repositories::settlement_repo;
+    use finsnap_api::dto::payment::SettlementAllocationInput;
+    use finsnap_api::repositories::{payment_repo, settlement_repo};
     use rust_decimal::Decimal;
 
     let a = user_repo::create(&pool, "A".into(), "a@test".into())
@@ -229,10 +230,19 @@ async fn settlements_scoped_to_user(pool: PgPool) {
         .await
         .unwrap();
 
-    // A settles with B; C is uninvolved.
-    settlement_repo::create(&pool, a.id, b.id, Decimal::from(10), None)
-        .await
-        .unwrap();
+    // A pays B; C is uninvolved. One non-group allocation → one settlement row.
+    payment_repo::create(
+        &pool,
+        a.id,
+        b.id,
+        None,
+        vec![SettlementAllocationInput {
+            group_id: None,
+            amount: Decimal::from(10),
+        }],
+    )
+    .await
+    .unwrap();
 
     let a_settlements = settlement_repo::find_for_user(&pool, a.id).await.unwrap();
     let b_settlements = settlement_repo::find_for_user(&pool, b.id).await.unwrap();

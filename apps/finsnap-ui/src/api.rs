@@ -12,9 +12,9 @@ pub use finsnap_shared::expense::{
 pub use finsnap_shared::group::{
     AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
 };
+pub use finsnap_shared::payment::{CreatePaymentRequest, Payment, SettlementAllocationInput};
 pub use finsnap_shared::preferences::{Preferences, UserPreferences};
-pub use finsnap_shared::settlement::CreateSettlementRequest;
-pub use finsnap_shared::settlement::Settlement;
+pub use finsnap_shared::settlement::SettlementView;
 pub use finsnap_shared::user::{User, UserBalances};
 
 use std::sync::OnceLock;
@@ -550,8 +550,8 @@ pub async fn delete_group(id: &str) -> Result<(), String> {
     }
 }
 
-pub async fn create_settlement(body: &CreateSettlementRequest) -> Result<Settlement, String> {
-    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/settlements"))
+pub async fn create_payment(body: &CreatePaymentRequest) -> Result<Payment, String> {
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/payments"))
         .json(body)
         .send()
         .await
@@ -563,12 +563,12 @@ pub async fn create_settlement(body: &CreateSettlementRequest) -> Result<Settlem
     }
 }
 
-pub async fn list_settlements() -> Result<Vec<Settlement>, String> {
+pub async fn list_settlements() -> Result<Vec<SettlementView>, String> {
     let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/settlements"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    let list: ListResponse<Settlement> = resp.json().await.map_err(|e| e.to_string())?;
+    let list: ListResponse<SettlementView> = resp.json().await.map_err(|e| e.to_string())?;
     Ok(list.data)
 }
 

@@ -37,7 +37,7 @@ pub fn Sidebar() -> Element {
                 NavLink { to: Route::Dashboard {}, label: "Dashboard", HomeIcon { size: 20 } }
                 NavLink { to: Route::Groups {}, label: "Groups", UsersIcon { size: 20 } }
                 NavLink { to: Route::Activity {}, label: "Activity", ActivityIcon { size: 20 } }
-                NavLink { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
+                NavLink { to: Route::Friends {}, label: "Friends", ScaleIcon { size: 20 } }
                 NavLink { to: Route::Settings {}, label: "Settings", SettingsIcon { size: 20 } }
             }
 

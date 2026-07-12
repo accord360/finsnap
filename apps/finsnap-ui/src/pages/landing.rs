@@ -181,7 +181,7 @@ pub fn Landing() -> Element {
                     div { class: "mt-8 space-y-3",
                         Feature { icon: rsx! { ScrollTextIcon { size: 20, class: "text-white/90" } }, text: "Add expenses and split them any way you like" }
                         Feature { icon: rsx! { UsersIcon { size: 20, class: "text-white/90" } }, text: "Organise costs into groups with friends" }
-                        Feature { icon: rsx! { ScaleIcon { size: 20, class: "text-white/90" } }, text: "See balances update in real time" }
+                        Feature { icon: rsx! { ScaleIcon { size: 20, class: "text-white/90" } }, text: "See friends settle up in real time" }
                     }
                 }
                 p { class: "text-white/60 text-sm", "Made for people who'd rather stay friends." }

@@ -19,7 +19,7 @@ pub fn BottomNav() -> Element {
                 BottomTab { to: Route::Dashboard {}, label: "Home", HomeIcon { size: 20 } }
                 BottomTab { to: Route::Groups {}, label: "Groups", UsersIcon { size: 20 } }
                 BottomTab { to: Route::Activity {}, label: "Activity", ActivityIcon { size: 20 } }
-                BottomTab { to: Route::Balances {}, label: "Balances", ScaleIcon { size: 20 } }
+                BottomTab { to: Route::Friends {}, label: "Friends", ScaleIcon { size: 20 } }
                 BottomTab { to: Route::Profile {}, label: "Profile", UserIcon { size: 20 } }
             }
         }

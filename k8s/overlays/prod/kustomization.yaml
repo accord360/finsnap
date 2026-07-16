@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../cluster
+patches:
+  - path: patch-configmap.yaml
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: Ingress
+      name: finsnap
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: finsnap.awwwkshay.com
+      - op: replace
+        path: /spec/rules/0/host
+        value: finsnap.awwwkshay.com
+      - op: replace
+        path: /spec/tls/0/secretName
+        value: finsnap-prod-tls
+  - target:
+      group: postgresql.cnpg.io
+      version: v1
+      kind: Cluster
+      name: finsnap-postgres
+    patch: |-
+      - op: replace
+        path: /spec/instances
+        value: 2
+      - op: replace
+        path: /spec/backup/barmanObjectStore/destinationPath
+        value: s3://awwwkshay-db-backups-prod/cnpg
+  - target:
+      group: storage.k8s.io
+      version: v1
+      kind: StorageClass
+      name: longhorn-db
+    patch: |-
+      - op: replace
+        path: /parameters/numberOfReplicas
+        value: "2"

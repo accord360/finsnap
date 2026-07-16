@@ -1,0 +1,19 @@
+# CLUSTER overlay — this is the path ArgoCD's finsnap Application syncs. Same base as
+# local, plus every production concern: the longhorn-db StorageClass (Layer 1),
+# CNPG S3 backups (Layer 4), a nightly ScheduledBackup, and TLS/cert-manager on
+# the ingress. CI seeds app and GHCR Secrets from GitHub Environment secrets.
+#
+# Per-environment promotion (dev -> qa -> prod) edits only: CNPG instances,
+# longhorn-db numberOfReplicas, the ingress host, and the S3 paths.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: finsnap
+
+resources:
+  - ../../base
+  - storageclass.yaml
+  - scheduledbackup.yaml
+
+patches:
+  - path: patch-cluster.yaml
+  - path: patch-ingress.yaml

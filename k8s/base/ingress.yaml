@@ -1,0 +1,37 @@
+# Path-based routing shared by every environment:
+#   <host>/api/*  -> finsnap-api  (/api prefix stripped by rewrite-target /$2)
+#   <host>/*      -> finsnap-web  (SPA from root)
+# The api rule is listed first and is longer, so ingress-nginx matches it first.
+#
+# This base carries only the routing that is identical everywhere. TLS + the
+# letsencrypt cert-manager annotation + ssl-redirect are cluster-only concerns added
+# by overlays/cluster; overlays/local only swaps the host to finsnap.localhost.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: finsnap
+  namespace: finsnap
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: finsnap.dev.awwwkshay.com
+      http:
+        paths:
+          - path: /api(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: finsnap-api
+                port:
+                  number: 3001
+          - path: /()(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: finsnap-web
+                port:
+                  number: 80

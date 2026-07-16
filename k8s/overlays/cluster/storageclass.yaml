@@ -1,0 +1,25 @@
+# Dedicated StorageClass for database volumes (Layer 1). Two deliberate choices:
+#
+#   reclaimPolicy: Retain  -> deleting a PVC/PV leaves the underlying Longhorn
+#                             volume intact. Guardrail against the 2026-07-12
+#                             incident where a Delete-reclaim volume was torn down
+#                             under a running Postgres and the data was lost.
+#   recurringJobSelector   -> tags volumes into the `db` group so the Longhorn
+#                             snapshot (Layer 2) + backup (Layer 3) RecurringJobs
+#                             (infra: workloads/longhorn-config) apply automatically.
+#
+# numberOfReplicas is per-environment: dev=1, qa=2, prod=2 for the current
+# two-node production cluster.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-db
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "1"
+  staleReplicaTimeout: "30"
+  dataLocality: "best-effort"
+  recurringJobSelector: '[{"name":"db","isGroup":true}]'

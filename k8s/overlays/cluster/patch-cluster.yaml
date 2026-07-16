@@ -1,0 +1,33 @@
+# Cluster-only production concerns merged into the base CNPG Cluster:
+#   - data + WAL on the longhorn-db StorageClass (reclaimPolicy: Retain)
+#   - continuous WAL + base backups to OVH object storage (Layer 4 / PITR)
+#
+# Bucket, endpoint, and credentials must match the Terraform bootstrap outputs
+# and the OKMS `platform/dev-backups` values consumed by cnpg-s3-creds.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: finsnap-postgres
+  namespace: finsnap
+spec:
+  storage:
+    storageClass: longhorn-db
+  walStorage:
+    storageClass: longhorn-db
+    size: 2Gi
+  backup:
+    retentionPolicy: "14d"
+    barmanObjectStore:
+      destinationPath: s3://awwwkshay-db-backups-dev/cnpg
+      endpointURL: https://s3.gra.io.cloud.ovh.net
+      s3Credentials:
+        accessKeyId:
+          name: cnpg-s3-creds
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: cnpg-s3-creds
+          key: SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+      data:
+        compression: gzip

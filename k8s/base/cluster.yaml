@@ -1,0 +1,36 @@
+# CloudNativePG Postgres cluster — the database for both local (Tilt) and cluster
+# (ArgoCD). This base is the minimal, portable form: a single instance, no explicit
+# storageClass (uses the cluster's default — local-path locally), and NO backups.
+#
+# overlays/cluster patches in production concerns: the longhorn-db StorageClass
+# (reclaimPolicy: Retain), separate WAL storage, and continuous WAL + base backups
+# to OVH object storage (Layer 4 / PITR), plus a ScheduledBackup. Local needs none
+# of that and runs this base as-is.
+#
+# The API applies its schema via sqlx::migrate! on boot (apps/finsnap-api/src/
+# main.rs:44); migrations use the built-in gen_random_uuid() (no CREATE EXTENSION),
+# so the non-superuser owner role is sufficient — no separate migration Job.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: finsnap-postgres
+  namespace: finsnap
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  primaryUpdateStrategy: unsupervised
+
+  storage:
+    size: 5Gi
+
+  bootstrap:
+    initdb:
+      database: finsnap
+      owner: finsnap
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

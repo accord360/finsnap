@@ -1,0 +1,25 @@
+# LOCAL overlay — consumed by the Tiltfile. Same base as the cluster, minus every
+# OVH/Longhorn/ESO concern: CNPG runs on the default (local-path) StorageClass with
+# no backups, a dummy Secret stands in for ESO, and the ingress host is
+# finsnap.localhost (no TLS / cert-manager).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: finsnap
+
+resources:
+  - ../../base
+  - secrets.local.yaml
+
+patches:
+  # Host-specific config overrides.
+  - path: patch-configmap.yaml
+  # Point the ingress at finsnap.localhost.
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: Ingress
+      name: finsnap
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: finsnap.localhost

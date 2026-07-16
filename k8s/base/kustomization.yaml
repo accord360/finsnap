@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: finsnap
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - cluster.yaml
+  - api.yaml
+  - web.yaml
+  - ingress.yaml
+
+# The newTag values are the GitOps deploy signal for the cluster: CI (or a manual
+# `kustomize edit set image`) pins immutable tags and the sync-to-infra copy carries
+# them into ArgoCD. Tilt matches these image *names* and substitutes locally-built
+# images, ignoring the tag. Do not pin to `latest` by hand.
+images:
+  - name: finsnap-api
+    newName: ghcr.io/awwwkshay/finsnap-api
+    newTag: a9ddb56
+  - name: finsnap-web
+    newName: ghcr.io/awwwkshay/finsnap-web
+    newTag: a9ddb56

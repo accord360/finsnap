@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: finsnap-api
+  namespace: finsnap
+spec:
+  selector:
+    app.kubernetes.io/name: finsnap-api
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finsnap-api
+  namespace: finsnap
+  annotations:
+    # Stakater Reloader restarts the API when a watched Secret changes: the
+    # CI-seeded finsnap-secrets and CNPG-managed finsnap-postgres-app (DB creds).
+    secret.reloader.stakater.com/reload: finsnap-secrets,finsnap-postgres-app
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: finsnap-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: finsnap-api
+    spec:
+      # GHCR packages are private in-cluster (CI seeds ghcr-pull-secret from the
+      # selected GitHub Environment). Tilt builds/loads the image locally.
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            # CNPG publishes host/port/username/dbname/password for the primary in
+            # this secret; $host is the finsnap-postgres-rw service.
+            - secretRef:
+                name: finsnap-postgres-app
+          command:
+            - sh
+            - -c
+            - until pg_isready -h "$host" -p "$port" -U "$username" -d "$dbname"; do sleep 2; done
+      containers:
+        - name: api
+          # kustomization.yaml pins the deployed immutable tag; Tilt overrides locally.
+          image: finsnap-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          envFrom:
+            - configMapRef:
+                name: finsnap-config
+            - secretRef:
+                name: finsnap-secrets
+          env:
+            # CNPG owns the DB connection string. Explicit value overrides any stale
+            # DATABASE_URL from finsnap-secrets; points at the primary via -rw service.
+            # CNPG creates finsnap-postgres-app in BOTH local and cluster, so this is
+            # identical in every environment.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: finsnap-postgres-app
+                  key: uri
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

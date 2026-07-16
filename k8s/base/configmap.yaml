@@ -1,0 +1,25 @@
+# Non-secret runtime config for the finsnap workloads. Committed on purpose — these
+# are public identifiers and tunables. Real secrets live in the `finsnap-secrets`
+# Secret (seeded from GitHub Environment secrets in cluster / a local dummy in
+# overlays/local). Host-specific values (CORS_ALLOWED_ORIGINS, OTLP_ENDPOINT)
+# carry the dev-cluster defaults here and are patched per overlay/branch.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finsnap-config
+  namespace: finsnap
+data:
+  HOST: "0.0.0.0"
+  PORT: "3001"
+  RUST_LOG: "finsnap_api=info,tower_http=info,sqlx=warn"
+  CORS_ALLOWED_ORIGINS: "https://finsnap.dev.awwwkshay.com"
+  GOOGLE_CLIENT_ID: "927358316150-eir47746nb0t08c6g1q3ddmqj54df48d.apps.googleusercontent.com"
+  GOOGLE_DESKTOP_CLIENT_ID: "927358316150-lj20ptnl2m11pfnu6nkg54a70ml8qabe.apps.googleusercontent.com"
+  FACEBOOK_APP_ID: "1374668047979493"
+  OTLP_ENDPOINT: "http://localhost:4317"
+  POSTGRES_USER: "postgres"
+  POSTGRES_DB: "finsnap"
+  SMTP_HOST: "smtp.gmail.com"
+  SMTP_PORT: "587"
+  SMTP_FROM: "akshayp250999@gmail.com"
+  SMTP_FROM_NAME: "FinSnap"

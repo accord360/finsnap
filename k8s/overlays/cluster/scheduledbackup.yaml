@@ -1,0 +1,14 @@
+# Weekly CNPG base backup for dev. WAL is archived continuously; this anchors the
+# recovery window without paying for daily base backups in the dev environment.
+# Schedule is CNPG's 6-field cron (seconds first) — Sunday 02:00.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: finsnap-postgres-nightly
+  namespace: finsnap
+spec:
+  schedule: "0 0 2 * * 0"
+  backupOwnerReference: self
+  cluster:
+    name: finsnap-postgres
+  method: barmanObjectStore

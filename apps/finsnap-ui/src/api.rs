@@ -395,7 +395,7 @@ pub async fn fetch_expense(id: &str) -> Result<ExpenseResponse, String> {
 }
 
 pub async fn fetch_balances() -> Result<UserBalances, String> {
-    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/balances"))
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/friends"))
         .send()
         .await
         .map_err(|e| e.to_string())?;

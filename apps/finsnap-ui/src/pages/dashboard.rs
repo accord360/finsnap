@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn Dashboard() -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
 
     let net = state.read().net_balance();
@@ -100,7 +101,7 @@ pub fn Dashboard() -> Element {
                     h2 { class: "font-semibold text-gray-900", "Groups" }
                     Link { to: Route::Groups {}, class: "text-sm text-emerald-600 hover:text-emerald-700 font-medium", "See all →" }
                 }
-                div { class: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 sm:divide-x divide-y sm:divide-y-0 divide-gray-100",
+                div { class: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4",
                     for g in groups.iter() {
                         Link { to: Route::GroupDetail { id: g.id }, class: "px-5 py-4 hover:bg-gray-50 transition-colors",
                             key: "{g.id}",
@@ -136,6 +137,7 @@ enum CardTone {
 
 #[component]
 fn BalanceCard(label: String, amount: f64, tone: CardTone) -> Element {
+    let _currency = crate::money::use_currency();
     let color = match tone {
         CardTone::Credit => "text-emerald-600",
         CardTone::Debt => "text-red-500",

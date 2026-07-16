@@ -13,6 +13,7 @@ use dioxus_icons::lucide::{
 
 #[component]
 pub fn Profile() -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
     let mut auth = use_context::<Signal<AuthState>>();
 

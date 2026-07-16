@@ -24,15 +24,20 @@ pub struct Payment {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettlementAllocationInput {
     pub group_id: Option<Uuid>,
+    pub payer_id: Uuid,
+    pub payee_id: Uuid,
     pub amount: Decimal,
 }
 
-/// Records a payment together with how it is split across groups / non-group
-/// expenses. The payment's total is the sum of the allocation amounts.
+/// Records a net payment together with the group / non-group balances it
+/// settles. Allocations may point in opposite directions; their signed net must
+/// equal `amount` in the payment's direction.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CreatePaymentRequest {
     pub payer_id: Uuid,
     pub payee_id: Uuid,
+    /// Actual net money transferred from `payer_id` to `payee_id`.
+    pub amount: Decimal,
     pub note: Option<String>,
     pub allocations: Vec<SettlementAllocationInput>,
 }

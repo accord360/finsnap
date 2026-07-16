@@ -14,6 +14,7 @@ const SUPPORTED_ACTIVITY_TYPES: [ActivityType; 4] = [
 
 #[component]
 pub fn Activity() -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
     let activity = state.read().activity.clone();
 

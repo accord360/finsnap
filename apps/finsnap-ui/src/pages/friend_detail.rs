@@ -1,8 +1,7 @@
 use crate::{
-    api,
     components::{icons::CategoryIcon, page_header::PageHeader},
     models::{Expense, FriendGroupStatus},
-    state::{payer_names, AppState, ModalState, NON_GROUP_EXPENSES_GROUP_NAME},
+    state::{payer_names, AppState, NON_GROUP_EXPENSES_GROUP_ID},
     theme, Route,
 };
 use dioxus::prelude::*;
@@ -13,6 +12,7 @@ use dioxus_icons::lucide::{
 
 #[component]
 pub fn FriendDetail(id: u32) -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
     let friend = state
         .read()
@@ -27,6 +27,21 @@ pub fn FriendDetail(id: u32) -> Element {
     let users = state.read().users.clone();
     let current_user_id = state.read().current_user.id;
     let sections = friend_sections(&state.read(), id, &friend.group_statuses);
+
+    // Gross totals per direction across every bucket. A friend can owe you in
+    // one group while you owe them in another, so we surface both rather than
+    // only the collapsed net.
+    let owed_to_you: f64 = sections
+        .iter()
+        .map(|s| s.balance)
+        .filter(|b| *b > 0.0)
+        .sum();
+    let you_owe: f64 = sections
+        .iter()
+        .map(|s| s.balance)
+        .filter(|b| *b < 0.0)
+        .map(f64::abs)
+        .sum();
 
     rsx! {
         div { class: "page-shell flex h-full min-h-0 flex-col",
@@ -48,7 +63,11 @@ pub fn FriendDetail(id: u32) -> Element {
                         }
                         div { class: "min-w-0",
                             h1 { class: "truncate text-2xl font-bold text-gray-900", "{friend.user.name}" }
-                            p { class: "mt-0.5 text-sm text-gray-400", "Shared expenses by group" }
+                            FriendDirectionSummary {
+                                friend_name: friend.user.name.clone(),
+                                owed_to_you,
+                                you_owe,
+                            }
                         }
                     }
                     FriendSummary { balance: friend.balance }
@@ -73,7 +92,6 @@ pub fn FriendDetail(id: u32) -> Element {
                                 expenses: section.expenses.clone(),
                                 users: users.clone(),
                                 current_user_id,
-                                state,
                             }
                         }
                     }
@@ -85,8 +103,7 @@ pub fn FriendDetail(id: u32) -> Element {
 
 #[derive(Clone, PartialEq)]
 struct FriendSection {
-    /// `Some(group_id)` for a group section; `None` for the non-group bucket.
-    group_id: Option<u32>,
+    group_id: u32,
     title: String,
     balance: f64,
     expenses: Vec<Expense>,
@@ -97,27 +114,21 @@ fn friend_sections(
     friend_id: u32,
     group_statuses: &[FriendGroupStatus],
 ) -> Vec<FriendSection> {
-    let mut sections: Vec<FriendSection> = group_statuses
+    group_statuses
         .iter()
-        .map(|status| FriendSection {
-            group_id: Some(status.group_id),
-            title: status.group_name.clone(),
-            balance: status.balance,
-            expenses: friend_expenses_for_group(state, friend_id, Some(status.group_id)),
+        .map(|status| {
+            // The sentinel id marks the non-group bucket, whose expenses carry
+            // `None` as their group.
+            let group_id =
+                (status.group_id != NON_GROUP_EXPENSES_GROUP_ID).then_some(status.group_id);
+            FriendSection {
+                group_id: status.group_id,
+                title: status.group_name.clone(),
+                balance: status.balance,
+                expenses: friend_expenses_for_group(state, friend_id, group_id),
+            }
         })
-        .collect();
-
-    let non_group_expenses = friend_expenses_for_group(state, friend_id, None);
-    if !non_group_expenses.is_empty() {
-        sections.push(FriendSection {
-            group_id: None,
-            title: NON_GROUP_EXPENSES_GROUP_NAME.to_string(),
-            balance: state.non_group_balance_for_friend(friend_id),
-            expenses: non_group_expenses,
-        });
-    }
-
-    sections
+        .collect()
 }
 
 fn expense_delta_for_friend(expense: &Expense, current_user_id: u32, friend_id: u32) -> f64 {
@@ -180,14 +191,43 @@ fn friend_expenses_for_group(
         .collect()
 }
 
+/// Two-line breakdown under the friend's name showing what each side owes the
+/// other. Both lines can show at once (they owe you in one group, you owe them
+/// in another); when everything nets out we fall back to a settled label.
+#[component]
+fn FriendDirectionSummary(friend_name: String, owed_to_you: f64, you_owe: f64) -> Element {
+    let _currency = crate::money::use_currency();
+    let has_owed = owed_to_you >= 0.005;
+    let has_owe = you_owe >= 0.005;
+    rsx! {
+        if !has_owed && !has_owe {
+            p { class: "mt-0.5 text-sm text-gray-400", "All settled up" }
+        } else {
+            div { class: "mt-0.5 flex flex-col gap-0.5 text-sm sm:flex-row sm:gap-3",
+                if has_owed {
+                    p { class: "font-medium text-emerald-600",
+                        "{friend_name} owes you {crate::money::format(owed_to_you)}"
+                    }
+                }
+                if has_owe {
+                    p { class: "font-medium text-red-500",
+                        "You owe {friend_name} {crate::money::format(you_owe)}"
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn FriendSummary(balance: f64) -> Element {
+    let _currency = crate::money::use_currency();
     if balance > 0.0 {
-        rsx! { div { class: "rounded-xl bg-emerald-50 px-4 py-3 text-center", p { class: "text-xs font-medium text-emerald-600", "owes you" } p { class: "text-xl font-bold text-emerald-600", "{crate::money::format(balance)}" } } }
+        rsx! { div { class: "min-w-40 rounded-xl bg-emerald-50 px-4 py-3 text-center", p { class: "text-[11px] font-semibold uppercase tracking-wide text-emerald-600", "Overall net" } p { class: "mt-0.5 text-xs font-medium text-emerald-600", "owes you" } p { class: "text-xl font-bold text-emerald-600", "{crate::money::format(balance)}" } p { class: "mt-1 text-[10px] text-emerald-600/70", "All groups + non-group" } } }
     } else if balance < 0.0 {
-        rsx! { div { class: "rounded-xl bg-red-50 px-4 py-3 text-center", p { class: "text-xs font-medium text-red-500", "you owe" } p { class: "text-xl font-bold text-red-500", "{crate::money::format(balance.abs())}" } } }
+        rsx! { div { class: "min-w-40 rounded-xl bg-red-50 px-4 py-3 text-center", p { class: "text-[11px] font-semibold uppercase tracking-wide text-red-500", "Overall net" } p { class: "mt-0.5 text-xs font-medium text-red-500", "you owe" } p { class: "text-xl font-bold text-red-500", "{crate::money::format(balance.abs())}" } p { class: "mt-1 text-[10px] text-red-500/70", "All groups + non-group" } } }
     } else {
-        rsx! { div { class: "rounded-xl bg-gray-100 px-4 py-3 text-center", p { class: "text-xs font-medium text-gray-500", "settled up" } p { class: "text-xl font-bold text-gray-400", "{crate::money::format(0.0)}" } } }
+        rsx! { div { class: "min-w-40 rounded-xl bg-gray-100 px-4 py-3 text-center", p { class: "text-[11px] font-semibold uppercase tracking-wide text-gray-500", "Overall net" } p { class: "mt-0.5 text-xs font-medium text-gray-500", "settled up" } p { class: "text-xl font-bold text-gray-400", "{crate::money::format(0.0)}" } p { class: "mt-1 text-[10px] text-gray-400", "All groups + non-group" } } }
     }
 }
 
@@ -196,18 +236,24 @@ fn FriendSummary(balance: f64) -> Element {
 /// action and opens the smart settle-up modal; the rest are outlined.
 #[component]
 fn FriendActionBar(friend_id: u32, balance: f64) -> Element {
-    let mut modal = use_context::<Signal<ModalState>>();
+    let _currency = crate::money::use_currency();
     let can_settle = balance.abs() >= 0.005;
     rsx! {
         div { class: "mb-6 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1",
-            button {
-                class: "shrink-0 inline-flex items-center gap-2 px-4 py-2.5 text-sm {theme::BTN_PRIMARY}",
-                disabled: !can_settle,
-                onclick: move |_| {
-                    modal.write().show_settle_up = Some(friend_id);
-                },
-                HandshakeIcon { size: 16 }
-                "Settle up"
+            if can_settle {
+                Link {
+                    to: Route::SettleFriend { friend_id },
+                    class: "shrink-0 inline-flex items-center gap-2 px-4 py-2.5 text-sm {theme::BTN_PRIMARY}",
+                    HandshakeIcon { size: 16 }
+                    "Settle {crate::money::format(balance.abs())}"
+                }
+            } else {
+                button {
+                    class: "shrink-0 inline-flex items-center gap-2 px-4 py-2.5 text-sm {theme::BTN_PRIMARY}",
+                    disabled: true,
+                    HandshakeIcon { size: 16 }
+                    "Settled up"
+                }
             }
             button { class: "shrink-0 inline-flex items-center gap-2 px-4 py-2.5 text-sm {theme::BTN_SECONDARY}",
                 BellIcon { size: 16 }
@@ -228,15 +274,15 @@ fn FriendActionBar(friend_id: u32, balance: f64) -> Element {
 #[component]
 fn FriendGroupSection(
     friend_id: u32,
-    group_id: Option<u32>,
+    group_id: u32,
     friend_name: String,
     title: String,
     balance: f64,
     expenses: Vec<Expense>,
     users: Vec<crate::models::User>,
     current_user_id: u32,
-    mut state: Signal<AppState>,
 ) -> Element {
+    let _currency = crate::money::use_currency();
     let can_settle = balance.abs() >= 0.005;
     rsx! {
         div { class: "surface-card",
@@ -246,24 +292,11 @@ fn FriendGroupSection(
                     GroupBalanceText { friend_name: friend_name.clone(), group_name: title.clone(), balance }
                 }
                 if can_settle {
-                    button {
-                        class: "w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 sm:w-auto",
-                        onclick: move |_| {
-                            // Settle this one bucket in full: a payment with a single allocation.
-                            let friend_owes_you = balance > 0.0;
-                            let allocations = vec![(group_id, balance.abs())];
-                            let Some(req) = state.read().build_payment_request(friend_id, friend_owes_you, &allocations) else {
-                                return;
-                            };
-                            spawn(async move {
-                                let mut state = state;
-                                match api::create_payment(&req).await {
-                                    Ok(_) => state.write().apply_payment(friend_id, friend_owes_you, &allocations),
-                                    Err(err) => tracing::error!("failed to record payment: {err}"),
-                                }
-                            });
-                        },
-                        "Settle up"
+                    Link {
+                        to: Route::SettleFriendGroup { friend_id, group_id },
+                        class: "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100",
+                        HandshakeIcon { size: 14 }
+                        "Settle {crate::money::format(balance.abs())}"
                     }
                 }
             }
@@ -292,6 +325,7 @@ fn FriendGroupSection(
 
 #[component]
 fn GroupBalanceText(friend_name: String, group_name: String, balance: f64) -> Element {
+    let _currency = crate::money::use_currency();
     if balance > 0.0 {
         rsx! { p { class: "mt-0.5 text-sm font-semibold text-emerald-600", "{friend_name} owes you {crate::money::format(balance)} for \"{group_name}\"" } }
     } else if balance < 0.0 {

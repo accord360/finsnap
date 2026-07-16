@@ -24,9 +24,10 @@ use crate::{
 };
 use finsnap_shared::user::{Balance, UserBalances};
 
-// GET /balances — returns what the authenticated caller owes and is owed.
+// GET /friends — returns what the authenticated caller owes and is owed,
+// one net figure per friend.
 // Identity always comes from the JWT, never from a path/query value.
-pub async fn get_user_balances(
+pub async fn list_friends(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id): AuthUser,
 ) -> AppResult<Json<UserBalances>> {
@@ -60,20 +61,25 @@ pub async fn get_user_balances(
             .or_insert(Decimal::ZERO) -= p.amount;
     }
 
-    // Filter to only pairs involving this user, then normalize direction
-    let balances: Vec<Balance> = net
+    // Collapse both directions between this user and each counterpart into a
+    // single net figure. `net` is keyed by the ordered (debtor, creditor) pair,
+    // so a debt each way (e.g. they owe you in one group, you owe them in
+    // another) lands in two separate keys; summing per counterpart here keeps a
+    // friend from appearing twice — once owing and once owed.
+    let mut per_counterpart: HashMap<Uuid, Decimal> = HashMap::new();
+    for ((debtor, creditor), amount) in net {
+        if debtor == user_id {
+            // user_id owes `creditor`
+            *per_counterpart.entry(creditor).or_insert(Decimal::ZERO) += amount;
+        } else if creditor == user_id {
+            // `debtor` owes user_id → flip sign (negative = they owe you)
+            *per_counterpart.entry(debtor).or_insert(Decimal::ZERO) -= amount;
+        }
+        // else: unrelated pair, skip
+    }
+
+    let balances: Vec<Balance> = per_counterpart
         .into_iter()
-        .filter_map(|((debtor, creditor), amount)| {
-            if debtor == user_id {
-                // user_id owes `creditor`
-                Some((creditor, amount))
-            } else if creditor == user_id {
-                // `debtor` owes user_id → flip sign (negative = they owe you)
-                Some((debtor, -amount))
-            } else {
-                None // unrelated pair
-            }
-        })
         .filter(|(_, amount)| *amount != Decimal::ZERO)
         .map(|(counterpart_id, amount)| Balance {
             counterpart_id,

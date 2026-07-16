@@ -51,6 +51,7 @@ fn build_split_rows(
 
 #[component]
 pub fn ExpenseModal() -> Element {
+    let _currency = crate::money::use_currency();
     let mut state = use_context::<Signal<AppState>>();
     let modal = use_context::<Signal<ModalState>>();
 

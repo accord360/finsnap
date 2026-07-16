@@ -12,15 +12,12 @@ mod state;
 mod theme;
 
 use auth::AuthState;
-use components::{
-    bottom_nav::BottomNav, expense_modal::ExpenseModal, settle_modal::SettleUpModal,
-    sidebar::Sidebar,
-};
+use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
 use dioxus_icons::lucide::{LoaderCircle, SearchX};
 use pages::{
-    activity::Activity, balances::Friends, dashboard::Dashboard, friend_detail::FriendDetail,
+    activity::Activity, dashboard::Dashboard, friend_detail::FriendDetail, friends::Friends,
     group_detail::GroupDetail, group_form::GroupForm, groups::Groups, landing::Landing,
-    new_expense::NewExpense, profile::Profile, settings::Settings,
+    new_expense::NewExpense, profile::Profile, settings::Settings, settlement::SettlementPayment,
 };
 use preferences::PreferencesState;
 use state::{AppState, ModalState};
@@ -76,10 +73,14 @@ pub enum Route {
         EditExpense { id: u32 },
         #[route("/groups/:id/expenses/new")]
         NewGroupExpense { id: u32 },
-        #[route("/balances")]
+        #[route("/friends")]
         Friends {},
         #[route("/friends/:id")]
         FriendDetail { id: u32 },
+        #[route("/friends/:friend_id/settle")]
+        SettleFriend { friend_id: u32 },
+        #[route("/friends/:friend_id/groups/:group_id/settle")]
+        SettleFriendGroup { friend_id: u32, group_id: u32 },
         #[route("/activity")]
         Activity {},
         #[route("/profile")]
@@ -165,7 +166,6 @@ fn AppLayout() -> Element {
 
     let modal = use_context::<Signal<ModalState>>();
     let show_modal = modal.read().show_add_expense;
-    let show_settle = modal.read().show_settle_up.is_some();
     let is_loading = state.read().loading;
 
     rsx! {
@@ -186,9 +186,6 @@ fn AppLayout() -> Element {
                 if show_modal {
                     ExpenseModal {}
                 }
-                if show_settle {
-                    SettleUpModal {}
-                }
             }
         }
     }
@@ -202,6 +199,16 @@ fn NewExpenseRoot() -> Element {
 #[component]
 fn EditExpense(id: u32) -> Element {
     rsx! { NewExpense { preset_group_id: None, edit_expense_id: Some(id) } }
+}
+
+#[component]
+fn SettleFriend(friend_id: u32) -> Element {
+    rsx! { SettlementPayment { friend_id, group_id: None } }
+}
+
+#[component]
+fn SettleFriendGroup(friend_id: u32, group_id: u32) -> Element {
+    rsx! { SettlementPayment { friend_id, group_id: Some(group_id) } }
 }
 
 #[component]

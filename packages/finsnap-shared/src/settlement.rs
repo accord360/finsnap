@@ -16,9 +16,9 @@ pub struct Settlement {
     pub created_at: DateTime<Utc>,
 }
 
-/// Flattened settlement row for listing: joins the allocation with its parent
-/// payment so the client gets payer/payee alongside the group attribution
-/// without a second lookup.
+/// Flattened settlement row for listing. Payer and payee belong to this
+/// allocation and can differ from the parent payment's net direction when
+/// balances in multiple groups offset one another.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct SettlementView {

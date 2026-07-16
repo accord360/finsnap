@@ -65,7 +65,7 @@ async fn missing_token_is_unauthorized(pool: sqlx::PgPool) {
     let (status, _) = send(&app, http::Method::GET, "/expenses", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    let (status, _) = send(&app, http::Method::GET, "/balances", None, None).await;
+    let (status, _) = send(&app, http::Method::GET, "/friends", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
@@ -264,7 +264,7 @@ async fn balances_returned_only_for_caller(pool: sqlx::PgPool) {
 
     // The /balances endpoint now takes no path param and always returns the
     // caller's balances. A second user's token returns their own (empty) set.
-    let (status, body) = send(&app, http::Method::GET, "/balances", Some(&token), None).await;
+    let (status, body) = send(&app, http::Method::GET, "/friends", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
     // ensure unused import is referenced
     let _ = Uuid::new_v4();

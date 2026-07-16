@@ -11,6 +11,7 @@ use dioxus_icons::lucide::{
 
 #[component]
 pub fn GroupDetail(id: u32) -> Element {
+    let _currency = crate::money::use_currency();
     let mut state = use_context::<Signal<AppState>>();
     let mut confirm_delete_expense = use_signal(|| Option::<u32>::None);
     let mut confirm_delete_group = use_signal(|| false);

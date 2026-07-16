@@ -230,6 +230,7 @@ fn BalanceBadge(balance: f64) -> Element {
 
 #[component]
 fn GroupBalanceSummary(balance: f64) -> Element {
+    let _currency = crate::money::use_currency();
     rsx! {
         div { class: "surface-subsection pt-4",
             if crate::money::is_settled(balance) {

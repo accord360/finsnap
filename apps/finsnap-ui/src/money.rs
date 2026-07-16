@@ -2,7 +2,19 @@
 //! Use these helpers instead of hard-coding `$` so the currency setting in
 //! Settings actually takes effect across the app.
 
-use crate::preferences::current_currency;
+use crate::preferences::{current_currency, Currency, PreferencesState};
+use dioxus::prelude::{use_context, ReadableExt, Signal};
+
+/// Subscribe the current component to currency preference changes.
+///
+/// The formatting helpers below intentionally remain usable from non-component
+/// state code, so they read the shared preference cache. Components that render
+/// money call this hook once to ensure a preference update triggers a rerender.
+pub fn use_currency() -> Currency {
+    let preferences = use_context::<Signal<PreferencesState>>();
+    let currency = preferences.read().prefs.currency;
+    currency
+}
 
 /// The active currency's symbol (e.g. `$`, `€`, `₹`). Use for standalone
 /// prefixes like an amount-input adornment where there's no number to format.

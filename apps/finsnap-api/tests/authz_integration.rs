@@ -230,16 +230,28 @@ async fn settlements_scoped_to_user(pool: PgPool) {
         .await
         .unwrap();
 
-    // A pays B; C is uninvolved. One non-group allocation → one settlement row.
+    // A pays B a net 10; allocations clear 40 in one direction and 30 in the
+    // other. C is uninvolved.
     payment_repo::create(
         &pool,
         a.id,
         b.id,
+        Decimal::from(10),
         None,
-        vec![SettlementAllocationInput {
-            group_id: None,
-            amount: Decimal::from(10),
-        }],
+        vec![
+            SettlementAllocationInput {
+                group_id: None,
+                payer_id: a.id,
+                payee_id: b.id,
+                amount: Decimal::from(40),
+            },
+            SettlementAllocationInput {
+                group_id: None,
+                payer_id: b.id,
+                payee_id: a.id,
+                amount: Decimal::from(30),
+            },
+        ],
     )
     .await
     .unwrap();
@@ -248,8 +260,18 @@ async fn settlements_scoped_to_user(pool: PgPool) {
     let b_settlements = settlement_repo::find_for_user(&pool, b.id).await.unwrap();
     let c_settlements = settlement_repo::find_for_user(&pool, c.id).await.unwrap();
 
-    assert_eq!(a_settlements.len(), 1);
-    assert_eq!(b_settlements.len(), 1);
+    assert_eq!(a_settlements.len(), 2);
+    assert_eq!(b_settlements.len(), 2);
+    assert!(
+        a_settlements
+            .iter()
+            .any(|settlement| settlement.payer_id == a.id && settlement.amount == Decimal::from(40))
+    );
+    assert!(
+        a_settlements
+            .iter()
+            .any(|settlement| settlement.payer_id == b.id && settlement.amount == Decimal::from(30))
+    );
     assert!(
         c_settlements.is_empty(),
         "C must not see other users' settlements"

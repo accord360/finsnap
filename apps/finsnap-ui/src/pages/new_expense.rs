@@ -31,6 +31,7 @@ struct MoneyRow {
 
 #[component]
 pub fn NewExpense(preset_group_id: Option<u32>, edit_expense_id: Option<u32>) -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
     let current_user_id = state.read().current_user.id;
     let edit_expense =

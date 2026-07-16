@@ -39,11 +39,44 @@ pub async fn create_payment(
             "allocation amounts must be positive".to_string(),
         ));
     }
+    if req.amount <= Decimal::ZERO {
+        return Err(AppError::BadRequest(
+            "payment amount must be positive".to_string(),
+        ));
+    }
+    let mut allocation_net = Decimal::ZERO;
+    for allocation in req.allocations.iter() {
+        if allocation.payer_id == allocation.payee_id {
+            return Err(AppError::BadRequest(
+                "allocation payer and payee cannot be the same user".to_string(),
+            ));
+        }
+        let follows_payment =
+            allocation.payer_id == req.payer_id && allocation.payee_id == req.payee_id;
+        let opposes_payment =
+            allocation.payer_id == req.payee_id && allocation.payee_id == req.payer_id;
+        if !follows_payment && !opposes_payment {
+            return Err(AppError::BadRequest(
+                "every allocation must involve the payment payer and payee".to_string(),
+            ));
+        }
+        allocation_net += if follows_payment {
+            allocation.amount
+        } else {
+            -allocation.amount
+        };
+    }
+    if allocation_net != req.amount {
+        return Err(AppError::BadRequest(
+            "payment amount must equal the net of its settlement allocations".to_string(),
+        ));
+    }
 
     let payment = payment_repo::create(
         &state.db,
         req.payer_id,
         req.payee_id,
+        req.amount,
         req.note,
         req.allocations,
     )

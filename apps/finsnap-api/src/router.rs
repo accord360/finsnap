@@ -18,7 +18,7 @@ use tracing::Level;
 use crate::{
     AppState,
     auth::middleware::require_auth,
-    handlers::{auth, balances, expenses, groups, payments, preferences, settlements, users},
+    handlers::{auth, expenses, friends, groups, payments, preferences, settlements, users},
 };
 
 pub fn build(state: Arc<AppState>) -> Router {
@@ -90,7 +90,7 @@ pub fn build(state: Arc<AppState>) -> Router {
         .route("/groups/{id}/expenses", get(groups::list_group_expenses))
         .route("/payments", post(payments::create_payment))
         .route("/settlements", get(settlements::list_settlements))
-        .route("/balances", get(balances::get_user_balances))
+        .route("/friends", get(friends::list_friends))
         .layer(from_fn_with_state(state.clone(), require_auth));
 
     public

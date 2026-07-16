@@ -4,18 +4,17 @@ use uuid::Uuid;
 
 use crate::{dto::payment::SettlementAllocationInput, models::payment::Payment};
 
-/// Records a payment and its per-bucket settlement allocations atomically. The
-/// payment's total is the sum of the allocation amounts; each allocation becomes
-/// a `settlements` row linked back to the payment (with an optional `group_id`).
+/// Records a net payment and its per-bucket settlement allocations atomically.
+/// Allocations can point in either direction, which lets one net transfer clear
+/// offsetting balances across multiple groups without overstating money moved.
 pub async fn create(
     pool: &PgPool,
     payer_id: Uuid,
     payee_id: Uuid,
+    amount: Decimal,
     note: Option<String>,
     allocations: Vec<SettlementAllocationInput>,
 ) -> Result<Payment, sqlx::Error> {
-    let amount: Decimal = allocations.iter().map(|a| a.amount).sum();
-
     let mut tx = pool.begin().await?;
 
     let payment = sqlx::query_as::<_, Payment>(
@@ -31,16 +30,16 @@ pub async fn create(
     .await?;
 
     for alloc in allocations {
-        // payer_id/payee_id are denormalized onto the allocation (they mirror the
-        // payment) so balance queries and legacy columns stay consistent.
+        // Allocation direction may differ from the net payment direction when
+        // opposite group balances offset each other.
         sqlx::query(
             "INSERT INTO settlements (payment_id, group_id, payer_id, payee_id, amount)
              VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(payment.id)
         .bind(alloc.group_id)
-        .bind(payer_id)
-        .bind(payee_id)
+        .bind(alloc.payer_id)
+        .bind(alloc.payee_id)
         .bind(alloc.amount)
         .execute(&mut *tx)
         .await?;

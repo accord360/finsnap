@@ -1,6 +1,6 @@
 pub mod auth;
-pub mod balances;
 pub mod expenses;
+pub mod friends;
 pub mod groups;
 pub mod payments;
 pub mod preferences;

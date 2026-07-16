@@ -6,6 +6,7 @@ use dioxus_icons::lucide::{CircleCheck as CircleCheckIcon, Scale as ScaleIcon};
 /// relation: owes you, you owe, or settled up.
 #[component]
 pub fn Friends() -> Element {
+    let _currency = crate::money::use_currency();
     let state = use_context::<Signal<AppState>>();
     let friends = state.read().friends.clone();
 
@@ -107,6 +108,7 @@ fn net_color(net: f64) -> &'static str {
 
 #[component]
 fn BalanceCard(friend: Friend) -> Element {
+    let _currency = crate::money::use_currency();
     let uid = friend.user.id;
     let owes_you = friend.balance > 0.0;
 
@@ -157,6 +159,7 @@ fn BalanceCard(friend: Friend) -> Element {
 
 #[component]
 fn GroupStatus(friend_name: String, group_name: String, balance: f64) -> Element {
+    let _currency = crate::money::use_currency();
     if balance > 0.0 {
         rsx! {
             p { class: "font-semibold {theme::TEXT_POSITIVE}",

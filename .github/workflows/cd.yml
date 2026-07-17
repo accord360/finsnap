@@ -35,7 +35,8 @@ env:
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
   INFRA_REPO: awwwkshay/awwwkshay-infra
-  KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap
+  # Image tags are declared in the shared base consumed by every cluster overlay.
+  KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap/base
 
 jobs:
   build:

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use axum::{
     body::Body,
     extract::{FromRequestParts, State},
-    http::{Request, header::AUTHORIZATION, request::Parts},
+    http::{HeaderMap, Request, header::AUTHORIZATION, request::Parts},
     middleware::Next,
     response::Response,
 };
@@ -28,16 +28,21 @@ pub async fn require_auth(
     mut request: Request<Body>,
     next: Next,
 ) -> Result<Response, AppError> {
-    let token = request
-        .headers()
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .ok_or_else(|| AppError::Unauthorized("missing bearer token".to_string()))?;
+    let token = bearer_token(request.headers())?;
 
     let user_id = jwt::decode_token(token, &state.jwt_secret)?;
     request.extensions_mut().insert(AuthUser(user_id));
     Ok(next.run(request).await)
+}
+
+#[doc(hidden)]
+pub fn bearer_token(headers: &HeaderMap) -> Result<&str, AppError> {
+    headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| AppError::Unauthorized("missing bearer token".to_string()))
 }
 
 impl<S> FromRequestParts<S> for AuthUser

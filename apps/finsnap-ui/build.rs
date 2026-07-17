@@ -2,9 +2,9 @@
 //!
 //! Cargo and `option_env!` don't read `.env` on their own, so this build script
 //! parses `apps/finsnap-ui/.env` and re-emits a *allowlisted* subset of entries
-//! as `cargo:rustc-env`, making them visible to `option_env!(...)` in the crate
-//! (e.g. the Google OAuth client ID used by `oauth.rs`). Cargo rebuilds when
-//! `.env` changes. Missing `.env` is fine — the vars just resolve to `None`.
+//! as `cargo:rustc-env`, making the native API bootstrap URL visible to
+//! `option_env!(...)`. OAuth identifiers are loaded from `/public/config` at
+//! runtime. Cargo rebuilds when `.env` changes; missing `.env` is fine.
 //!
 //! ## Security
 //!
@@ -17,12 +17,7 @@
 use std::fs;
 
 /// The only env vars permitted to reach the compiled client.
-const ALLOWED: &[&str] = &[
-    "GOOGLE_CLIENT_ID",
-    "GOOGLE_DESKTOP_CLIENT_ID",
-    "FACEBOOK_APP_ID",
-    "FINSNAP_API_BASE",
-];
+const ALLOWED: &[&str] = &["FINSNAP_API_BASE"];
 
 /// True for any var name that looks like a secret and must never ship client-side.
 fn looks_secret(key: &str) -> bool {

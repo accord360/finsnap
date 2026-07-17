@@ -17,6 +17,23 @@ pub async fn create_payment(
     AuthUser(user_id): AuthUser,
     Json(req): Json<CreatePaymentRequest>,
 ) -> AppResult<(StatusCode, Json<Payment>)> {
+    validate_payment_request(user_id, &req)?;
+
+    let payment = payment_repo::create(
+        &state.db,
+        req.payer_id,
+        req.payee_id,
+        req.amount,
+        req.note,
+        req.allocations,
+    )
+    .await?;
+
+    Ok((StatusCode::CREATED, Json(payment)))
+}
+
+#[doc(hidden)]
+pub fn validate_payment_request(user_id: uuid::Uuid, req: &CreatePaymentRequest) -> AppResult<()> {
     if req.payer_id == req.payee_id {
         return Err(AppError::BadRequest(
             "payer and payee cannot be the same user".to_string(),
@@ -71,16 +88,5 @@ pub async fn create_payment(
             "payment amount must equal the net of its settlement allocations".to_string(),
         ));
     }
-
-    let payment = payment_repo::create(
-        &state.db,
-        req.payer_id,
-        req.payee_id,
-        req.amount,
-        req.note,
-        req.allocations,
-    )
-    .await?;
-
-    Ok((StatusCode::CREATED, Json(payment)))
+    Ok(())
 }

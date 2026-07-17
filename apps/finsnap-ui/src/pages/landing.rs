@@ -9,6 +9,17 @@ use crate::{api, oauth, theme};
 #[component]
 pub fn Landing() -> Element {
     let mut auth = use_context::<Signal<AuthState>>();
+    let public_config = use_context::<api::PublicConfig>();
+    let oauth_config = if oauth::IS_NATIVE {
+        public_config.oauth.native
+    } else {
+        public_config.oauth.web
+    };
+    let google_client_id = oauth_config.google;
+    let facebook_app_id = oauth_config.facebook;
+    let show_google = google_client_id.is_some();
+    let show_facebook = facebook_app_id.is_some();
+    let show_social_auth = show_google || show_facebook;
 
     let mut is_signup = use_signal(|| false);
     let mut name = use_signal(String::new);
@@ -63,11 +74,14 @@ pub fn Landing() -> Element {
         if loading() {
             return;
         }
+        let Some(client_id) = google_client_id.clone() else {
+            return;
+        };
         error.set(None);
         oauth_url.set(None);
         loading.set(true);
         spawn(async move {
-            let outcome = match oauth::google_sign_in(oauth_url).await {
+            let outcome = match oauth::google_sign_in(client_id, oauth_url).await {
                 Ok(auth) => api::google_login(auth).await,
                 Err(msg) => Err(msg),
             };
@@ -139,11 +153,14 @@ pub fn Landing() -> Element {
         if loading() {
             return;
         }
+        let Some(app_id) = facebook_app_id.clone() else {
+            return;
+        };
         error.set(None);
         oauth_url.set(None);
         loading.set(true);
         spawn(async move {
-            let outcome = match oauth::facebook_sign_in(oauth_url).await {
+            let outcome = match oauth::facebook_sign_in(app_id, oauth_url).await {
                 Ok(auth) => api::facebook_login(auth).await,
                 Err(msg) => Err(msg),
             };
@@ -205,48 +222,56 @@ pub fn Landing() -> Element {
                             if signup { "Sign up to start splitting expenses." } else { "Log in to pick up where you left off." }
                         }
 
-                        // Social auth
-                        div { class: "space-y-2.5",
-                            button {
-                                class: "{theme::BTN_SECONDARY} w-full min-h-11 py-2.5 text-sm flex items-center justify-center gap-2.5",
-                                disabled: busy,
-                                onclick: google,
-                                GoogleIcon {}
-                                "Continue with Google"
-                            }
-                            button {
-                                class: "w-full min-h-11 py-2.5 text-sm font-medium rounded-lg text-white flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed",
-                                style: "background-color: #1877f2",
-                                disabled: busy,
-                                onclick: meta,
-                                MetaIcon {}
-                                "Continue with Meta"
-                            }
-                        }
-
-                        // Native sign-in opens the system browser. If we can't
-                        // launch it automatically (mobile), offer a manual link.
-                        if oauth::IS_NATIVE {
-                            if let Some(url) = oauth_url() {
-                                a {
-                                    class: "mt-2.5 block text-center text-sm font-medium text-emerald-600 hover:text-emerald-700 underline",
-                                    href: "{url}",
-                                    target: "_blank",
-                                    rel: "noopener noreferrer",
-                                    "Having trouble? Open the sign-in page in your browser →"
+                        if show_social_auth {
+                            // Social auth providers are rendered only when the
+                            // selected platform has an ID in /public/config.
+                            div { class: "space-y-2.5",
+                                if show_google {
+                                    button {
+                                        class: "{theme::BTN_SECONDARY} w-full min-h-11 py-2.5 text-sm flex items-center justify-center gap-2.5",
+                                        disabled: busy,
+                                        onclick: google,
+                                        GoogleIcon {}
+                                        "Continue with Google"
+                                    }
                                 }
-                            } else {
-                                p { class: "mt-2.5 text-center text-xs text-gray-400",
-                                    "Signing in opens your system browser."
+                                if show_facebook {
+                                    button {
+                                        class: "w-full min-h-11 py-2.5 text-sm font-medium rounded-lg text-white flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed",
+                                        style: "background-color: #1877f2",
+                                        disabled: busy,
+                                        onclick: meta,
+                                        MetaIcon {}
+                                        "Continue with Meta"
+                                    }
                                 }
                             }
-                        }
 
-                        // Divider
-                        div { class: "flex items-center gap-3 my-5",
-                            div { class: "flex-1 h-px bg-gray-200" }
-                            span { class: "text-xs text-gray-400 font-medium", "or with email" }
-                            div { class: "flex-1 h-px bg-gray-200" }
+                            // Native sign-in opens the system browser. If we can't
+                            // launch it automatically (mobile), offer a manual link.
+                            if oauth::IS_NATIVE {
+                                if let Some(url) = oauth_url() {
+                                    a {
+                                        class: "mt-2.5 block text-center text-sm font-medium text-emerald-600 hover:text-emerald-700 underline",
+                                        href: "{url}",
+                                        target: "_blank",
+                                        rel: "noopener noreferrer",
+                                        "Having trouble? Open the sign-in page in your browser →"
+                                    }
+                                } else {
+                                    p { class: "mt-2.5 text-center text-xs text-gray-400",
+                                        "Signing in opens your system browser."
+                                    }
+                                }
+                            }
+
+                            div { class: "flex items-center gap-3 my-5",
+                                div { class: "flex-1 h-px bg-gray-200" }
+                                span { class: "text-xs text-gray-400 font-medium", "or with email" }
+                                div { class: "flex-1 h-px bg-gray-200" }
+                            }
+                        } else {
+                            div { class: "h-2" }
                         }
 
                         // Email/password fields

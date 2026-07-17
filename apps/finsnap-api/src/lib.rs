@@ -14,6 +14,9 @@ pub mod telemetry;
 pub struct AppState {
     pub db: sqlx::PgPool,
     pub jwt_secret: String,
+    pub environment: String,
+    pub public_app_url: String,
+    pub public_api_url: String,
     pub google_client_id: String,
     pub google_desktop_client_id: String,
     pub google_desktop_client_secret: String,

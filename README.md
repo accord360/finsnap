@@ -52,7 +52,6 @@ From the workspace root:
 
 ```bash
 cp apps/finsnap-api/.env.example apps/finsnap-api/.env
-cp apps/finsnap-ui/.env.example apps/finsnap-ui/.env
 ```
 
 Edit `apps/finsnap-api/.env` and set at least:
@@ -130,6 +129,9 @@ Run it with production configuration supplied through environment variables:
 docker run --rm -p 3001:3001 \
   -e DATABASE_URL=postgres://postgres:password@host.docker.internal:5432/finsnap \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
+  -e APP_ENVIRONMENT=local \
+  -e PUBLIC_APP_URL=http://localhost:3000 \
+  -e PUBLIC_API_URL=http://localhost:3001 \
   -e GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com \
   finsnap-api
 ```
@@ -137,9 +139,7 @@ docker run --rm -p 3001:3001 \
 Build the web UI image:
 
 ```bash
-docker build -f apps/finsnap-ui/Dockerfile.web -t finsnap-web \
-  --build-arg FINSNAP_API_BASE=http://localhost:3001 \
-  .
+docker build -f apps/finsnap-ui/Dockerfile.web -t finsnap-web .
 ```
 
 Run the static web image:
@@ -169,7 +169,8 @@ variables include:
 | `DATABASE_URL` | Postgres connection string |
 | `HOST` / `PORT` | API bind address |
 | `JWT_SECRET` | JWT signing key; use at least 32 bytes of random data |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google web OAuth credentials |
+| `APP_ENVIRONMENT` / `PUBLIC_APP_URL` / `PUBLIC_API_URL` | Public client configuration returned by `/public/config` |
+| `GOOGLE_CLIENT_ID` | Public Google web OAuth client ID |
 | `GOOGLE_DESKTOP_CLIENT_ID` / `GOOGLE_DESKTOP_CLIENT_SECRET` | Native OAuth loopback credentials |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Meta/Facebook OAuth credentials |
 | `SMTP_*` | Optional email delivery; unset values log verification codes locally |
@@ -180,29 +181,25 @@ Release builds do not read a local `.env` file unless `LOAD_DOTENV=1` is set.
 
 ### UI
 
-`apps/finsnap-ui/.env` is read at build time by `build.rs`. Rebuild the UI after
-changing it.
-
-| Variable | Purpose |
-| --- | --- |
-| `FINSNAP_API_BASE` | API base URL; defaults to `http://localhost:3001` or `http://10.0.2.2:3001` on Android emulator |
-| `GOOGLE_DESKTOP_CLIENT_ID` | Public Google native OAuth client ID |
-| `FACEBOOK_APP_ID` | Public Meta/Facebook app ID |
-
-The UI build only forwards allowlisted public variables and rejects
-secret-looking variables.
+The UI loads public URLs and platform-specific OAuth identifiers from
+`GET /public/config` before rendering. Deployed web builds discover the initial
+endpoint from the browser origin plus `/api`; native builds use their bootstrap
+API URL. Actual OAuth secrets remain available only to the API.
 
 ## API surface
 
 Public routes:
 
 - `GET /health`
-- `POST /auth/signup`
-- `POST /auth/login`
-- `POST /auth/google`
-- `POST /auth/facebook`
-- `POST /auth/password-setup/start`
-- `POST /auth/password-setup/confirm`
+- `GET /public/config`
+- `POST /public/auth/signup`
+- `POST /public/auth/login`
+- `POST /public/auth/google`
+- `POST /public/auth/facebook`
+- `POST /public/auth/password-setup/start`
+- `POST /public/auth/password-setup/confirm`
+
+The previous `/auth/*` public paths remain as compatibility aliases.
 
 Protected routes require `Authorization: Bearer <token>`:
 

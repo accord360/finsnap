@@ -14,6 +14,7 @@ use dioxus_icons::lucide::{
 #[component]
 pub fn GroupSettingsPage(id: String) -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let public_app_url = use_context::<api::PublicConfig>().public_app_url;
     let Some(group) = state.read().get_group_by_route_id(&id) else {
         return rsx! { div { class: "page-content h-full overflow-y-auto p-4 text-gray-500 sm:p-6 lg:p-8", "Group not found." } };
     };
@@ -311,8 +312,10 @@ pub fn GroupSettingsPage(id: String) -> Element {
                             disabled: busy() || group_uuid.is_empty(),
                             onclick: {
                                 let group_uuid = group_uuid.clone();
+                                let public_app_url = public_app_url.clone();
                                 move |_| {
                                     let group_uuid = group_uuid.clone();
+                                    let public_app_url = public_app_url.clone();
                                     busy.set(true);
                                     error.set(None);
                                     notice.set(None);
@@ -320,7 +323,7 @@ pub fn GroupSettingsPage(id: String) -> Element {
                                         match api::create_group_invite(&group_uuid).await {
                                             Ok(invite) => {
                                                 let path = format!("/groups/join/{}", invite.token);
-                                                match copy_invite_link(&path) {
+                                                match copy_invite_link(&path, &public_app_url) {
                                                     Ok(link) => notice.set(Some(format!("Invite link copied: {link}"))),
                                                     Err(message) => error.set(Some(message)),
                                                 }
@@ -674,20 +677,19 @@ fn non_empty(value: String) -> Option<String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn copy_invite_link(path: &str) -> Result<String, String> {
+fn copy_invite_link(path: &str, public_app_url: &str) -> Result<String, String> {
     let window = web_sys::window().ok_or_else(|| "Browser window is unavailable.".to_string())?;
-    let origin = window
-        .location()
-        .origin()
-        .map_err(|_| "Could not read the current origin.".to_string())?;
-    let link = format!("{origin}{path}");
+    let link = format!("{}{path}", public_app_url.trim_end_matches('/'));
     let _ = window.navigator().clipboard().write_text(&link);
     Ok(link)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn copy_invite_link(path: &str) -> Result<String, String> {
-    Err(format!("Copy this invite path: {path}"))
+fn copy_invite_link(path: &str, public_app_url: &str) -> Result<String, String> {
+    Err(format!(
+        "Copy this invite link: {}{path}",
+        public_app_url.trim_end_matches('/')
+    ))
 }
 
 #[cfg(target_arch = "wasm32")]

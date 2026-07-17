@@ -95,20 +95,9 @@ pub async fn email_signup(
     State(state): State<Arc<AppState>>,
     Json(req): Json<EmailSignupRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
-    let name = req.name.trim();
-    let email = req.email.trim().to_lowercase();
-
-    if name.is_empty() {
-        return Err(AppError::BadRequest("name is required".into()));
-    }
-    if !email.contains('@') {
-        return Err(AppError::BadRequest("a valid email is required".into()));
-    }
-    if req.password.len() < 6 {
-        return Err(AppError::BadRequest(
-            "password must be at least 6 characters".into(),
-        ));
-    }
+    let name = validated_name(&req.name)?;
+    let email = normalized_email(&req.email)?;
+    validate_password(&req.password)?;
 
     // Reject if the email is already registered. If the row was created by a
     // friend invite and has no password, the user can claim it through OTP.
@@ -160,10 +149,7 @@ pub async fn start_password_setup(
     State(state): State<Arc<AppState>>,
     Json(req): Json<StartPasswordSetupRequest>,
 ) -> AppResult<Json<StartPasswordSetupResponse>> {
-    let email = req.email.trim().to_lowercase();
-    if !email.contains('@') {
-        return Err(AppError::BadRequest("a valid email is required".into()));
-    }
+    let email = normalized_email(&req.email)?;
 
     let row: Option<(Uuid, Option<String>)> =
         sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
@@ -214,12 +200,7 @@ pub async fn confirm_password_setup(
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
     let email = req.email.trim().to_lowercase();
     let otp = req.otp.trim();
-
-    if req.password.len() < 6 {
-        return Err(AppError::BadRequest(
-            "password must be at least 6 characters".into(),
-        ));
-    }
+    validate_password(&req.password)?;
 
     let row: Option<(String, chrono::DateTime<chrono::Utc>)> =
         sqlx::query_as("SELECT otp_hash, expires_at FROM password_setup_otps WHERE email = $1")
@@ -344,12 +325,7 @@ pub async fn confirm_password_reset(
     Json(req): Json<ConfirmPasswordResetRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
     let otp = req.otp.trim();
-
-    if req.password.len() < 6 {
-        return Err(AppError::BadRequest(
-            "password must be at least 6 characters".into(),
-        ));
-    }
+    validate_password(&req.password)?;
 
     let email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(user_id)
@@ -436,10 +412,7 @@ pub async fn update_name(
     AuthUser(user_id): AuthUser,
     Json(req): Json<UpdateNameRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
-    let name = req.name.trim();
-    if name.is_empty() {
-        return Err(AppError::BadRequest("name is required".into()));
-    }
+    let name = validated_name(&req.name)?;
 
     let user = sqlx::query_as::<_, crate::models::user::User>(
         "UPDATE users SET name = $1 WHERE id = $2 RETURNING *",
@@ -473,10 +446,7 @@ pub async fn start_email_change(
     AuthUser(user_id): AuthUser,
     Json(req): Json<StartEmailChangeRequest>,
 ) -> AppResult<Json<StartEmailChangeResponse>> {
-    let new_email = req.new_email.trim().to_lowercase();
-    if !new_email.contains('@') {
-        return Err(AppError::BadRequest("a valid email is required".into()));
-    }
+    let new_email = normalized_email(&req.new_email)?;
 
     // The current email — reject a no-op change so the user gets clear feedback.
     let current_email: Option<String> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
@@ -532,11 +502,8 @@ pub async fn confirm_email_change(
     AuthUser(user_id): AuthUser,
     Json(req): Json<ConfirmEmailChangeRequest>,
 ) -> AppResult<(StatusCode, Json<AuthResponse>)> {
-    let new_email = req.new_email.trim().to_lowercase();
+    let new_email = normalized_email(&req.new_email)?;
     let otp = req.otp.trim();
-    if !new_email.contains('@') {
-        return Err(AppError::BadRequest("a valid email is required".into()));
-    }
 
     let row: Option<(String, chrono::DateTime<chrono::Utc>)> =
         sqlx::query_as("SELECT otp_hash, expires_at FROM password_setup_otps WHERE email = $1")
@@ -602,8 +569,40 @@ pub async fn confirm_email_change(
     ))
 }
 
-fn generate_otp() -> String {
+#[doc(hidden)]
+pub fn generate_otp() -> String {
     format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000)
+}
+
+#[doc(hidden)]
+pub fn validated_name(name: &str) -> AppResult<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        Err(AppError::BadRequest("name is required".into()))
+    } else {
+        Ok(name)
+    }
+}
+
+#[doc(hidden)]
+pub fn normalized_email(email: &str) -> AppResult<String> {
+    let email = email.trim().to_lowercase();
+    if email.contains('@') {
+        Ok(email)
+    } else {
+        Err(AppError::BadRequest("a valid email is required".into()))
+    }
+}
+
+#[doc(hidden)]
+pub fn validate_password(password: &str) -> AppResult<()> {
+    if password.len() < 6 {
+        Err(AppError::BadRequest(
+            "password must be at least 6 characters".into(),
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 /// A valid cost-12 bcrypt hash of a random secret, used to equalise login
@@ -611,7 +610,8 @@ fn generate_otp() -> String {
 /// same ~cost-12 time as a real password verify). It is verified at test time to
 /// (a) parse as a real bcrypt hash and (b) never return `Ok(true)`. Never use
 /// it for an actual account.
-const DUMMY_BCRYPT_HASH: &str = "$2b$12$oUa7sVUAZ3b.EjTmSAqMNeuL4t01yS3glYtX.2N3UXK4GEKpWPUYy";
+#[doc(hidden)]
+pub const DUMMY_BCRYPT_HASH: &str = "$2b$12$oUa7sVUAZ3b.EjTmSAqMNeuL4t01yS3glYtX.2N3UXK4GEKpWPUYy";
 
 // ── Email / password login ────────────────────────────────────────────────────
 
@@ -726,27 +726,4 @@ pub async fn facebook_login(
             avatar_url: user.avatar_url,
         }),
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The dummy hash must (a) parse as a real bcrypt hash so the KDF actually
-    /// runs during login timing equalisation, and (b) never verify `true` for
-    /// any password. If this breaks (e.g. the constant got corrupted), the
-    /// timing-equalisation would silently no-op — this test catches that.
-    #[test]
-    fn dummy_bcrypt_hash_is_valid_and_never_matches() {
-        let res = bcrypt::verify("any-password", DUMMY_BCRYPT_HASH);
-        assert!(res.is_ok(), "dummy hash must be parseable, got: {res:?}");
-        assert!(
-            !res.unwrap(),
-            "dummy hash must never verify true for an arbitrary password"
-        );
-        assert!(
-            !bcrypt::verify("a-different-guess", DUMMY_BCRYPT_HASH).unwrap(),
-            "dummy hash must never verify true"
-        );
-    }
 }

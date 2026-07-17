@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod common;
+pub mod config;
 pub mod expense;
 pub mod expense_tag;
 pub mod group;

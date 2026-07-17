@@ -4,4 +4,7 @@ metadata:
   name: finsnap-config
   namespace: finsnap
 data:
+  APP_ENVIRONMENT: "prod"
+  PUBLIC_APP_URL: "https://finsnap.awwwkshay.com"
+  PUBLIC_API_URL: "https://finsnap.awwwkshay.com/api"
   CORS_ALLOWED_ORIGINS: "https://finsnap.awwwkshay.com"

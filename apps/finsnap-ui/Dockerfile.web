@@ -8,12 +8,6 @@ RUN apt-get update \
     && rustup target add wasm32-unknown-unknown \
     && cargo install dioxus-cli@0.7.9 --locked
 
-# Public client-side values baked into the WASM bundle at build time.
-ARG FINSNAP_API_BASE=
-ARG GOOGLE_CLIENT_ID=
-ARG GOOGLE_DESKTOP_CLIENT_ID=
-ARG FACEBOOK_APP_ID=
-
 COPY Cargo.toml Cargo.lock ./
 COPY packages/finsnap-shared/Cargo.toml ./packages/finsnap-shared/Cargo.toml
 COPY packages/finsnap-shared/src ./packages/finsnap-shared/src
@@ -26,10 +20,6 @@ COPY apps/finsnap-ui/build.rs ./apps/finsnap-ui/build.rs
 COPY apps/finsnap-ui/tailwind.css ./apps/finsnap-ui/tailwind.css
 COPY apps/finsnap-ui/assets ./apps/finsnap-ui/assets
 COPY apps/finsnap-ui/src ./apps/finsnap-ui/src
-
-RUN printf 'FINSNAP_API_BASE=%s\nGOOGLE_CLIENT_ID=%s\nGOOGLE_DESKTOP_CLIENT_ID=%s\nFACEBOOK_APP_ID=%s\n' \
-    "$FINSNAP_API_BASE" "$GOOGLE_CLIENT_ID" "$GOOGLE_DESKTOP_CLIENT_ID" "$FACEBOOK_APP_ID" \
-    > apps/finsnap-ui/.env
 
 WORKDIR /app/apps/finsnap-ui
 

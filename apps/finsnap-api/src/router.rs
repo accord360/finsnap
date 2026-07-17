@@ -20,14 +20,13 @@ use crate::{
     auth::middleware::require_auth,
     handlers::{
         auth, expense_tags, expenses, friends, group_expense_tags, groups, payments, preferences,
-        settlements, users,
+        public_config, settlements, users,
     },
 };
 
 pub fn build(state: Arc<AppState>) -> Router {
     // ── Public routes (no JWT required) ──────────────────────────────────────
-    let public = Router::new()
-        .route("/health", get(|| async { "OK" }))
+    let public_auth = Router::new()
         .route("/auth/google", post(auth::google_login))
         .route("/auth/facebook", post(auth::facebook_login))
         .route("/auth/signup", post(auth::email_signup))
@@ -40,6 +39,14 @@ pub fn build(state: Arc<AppState>) -> Router {
             "/auth/password-setup/confirm",
             post(auth::confirm_password_setup),
         );
+
+    let public = Router::new()
+        .route("/health", get(|| async { "OK" }))
+        .route("/public/config", get(public_config::get_public_config))
+        .nest("/public", public_auth.clone())
+        // Compatibility aliases for already-installed clients. New clients use
+        // the canonical /public/auth/* namespace.
+        .merge(public_auth);
 
     // ── Protected routes (require a valid Bearer token) ──────────────────────
     // `require_auth` verifies the JWT and injects the caller's id, which handlers
@@ -155,21 +162,7 @@ pub fn build(state: Arc<AppState>) -> Router {
 /// drive-by abuse (login spam, email enumeration) from arbitrary origins.
 fn cors_layer() -> CorsLayer {
     let raw = std::env::var("CORS_ALLOWED_ORIGINS").unwrap_or_default();
-    let origins: Vec<axum::http::header::HeaderValue> = raw
-        .split(',')
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .filter_map(|s| match s.parse() {
-            Ok(v) => Some(v),
-            Err(_) => {
-                tracing::warn!(
-                    origin = s,
-                    "invalid origin in CORS_ALLOWED_ORIGINS, ignoring"
-                );
-                None
-            }
-        })
-        .collect();
+    let origins = parse_cors_origins(&raw);
 
     if origins.is_empty() {
         if cfg!(debug_assertions) {
@@ -188,6 +181,24 @@ fn cors_layer() -> CorsLayer {
             .allow_methods(tower_http::cors::Any)
             .allow_headers(tower_http::cors::Any)
     }
+}
+
+#[doc(hidden)]
+pub fn parse_cors_origins(raw: &str) -> Vec<axum::http::header::HeaderValue> {
+    raw.split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| match s.parse() {
+            Ok(v) => Some(v),
+            Err(_) => {
+                tracing::warn!(
+                    origin = s,
+                    "invalid origin in CORS_ALLOWED_ORIGINS, ignoring"
+                );
+                None
+            }
+        })
+        .collect()
 }
 
 async fn ensure_schema(

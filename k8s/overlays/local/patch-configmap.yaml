@@ -5,6 +5,9 @@ metadata:
   name: finsnap-config
   namespace: finsnap
 data:
+  APP_ENVIRONMENT: "local"
+  PUBLIC_APP_URL: "http://finsnap.localhost"
+  PUBLIC_API_URL: "http://finsnap.localhost/api"
   # Support both the ingress URL and Tilt's direct web port-forward.
   CORS_ALLOWED_ORIGINS: "http://finsnap.localhost,http://localhost:3000,http://127.0.0.1:3000"
   # No OTLP collector locally.

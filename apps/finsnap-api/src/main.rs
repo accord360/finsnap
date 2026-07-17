@@ -24,7 +24,10 @@ async fn main() {
     let port = std::env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let jwt_secret = std::env::var("JWT_SECRET").expect("JWT_SECRET must be set");
     validate_jwt_secret(&jwt_secret);
-    let google_client_id = std::env::var("GOOGLE_CLIENT_ID").expect("GOOGLE_CLIENT_ID must be set");
+    let environment = runtime_env("APP_ENVIRONMENT", "local");
+    let public_app_url = public_url("PUBLIC_APP_URL", "http://localhost:3000");
+    let public_api_url = public_url("PUBLIC_API_URL", "http://localhost:3001");
+    let google_client_id = std::env::var("GOOGLE_CLIENT_ID").unwrap_or_default();
     let google_desktop_client_id = std::env::var("GOOGLE_DESKTOP_CLIENT_ID").unwrap_or_default();
     let google_desktop_client_secret =
         std::env::var("GOOGLE_DESKTOP_CLIENT_SECRET").unwrap_or_default();
@@ -51,6 +54,9 @@ async fn main() {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret,
+        environment,
+        public_app_url,
+        public_api_url,
         google_client_id,
         google_desktop_client_id,
         google_desktop_client_secret,
@@ -78,6 +84,34 @@ async fn main() {
     }
 
     finsnap_api::telemetry::shutdown(tracer_provider);
+}
+
+fn runtime_env(name: &str, debug_default: &str) -> String {
+    if let Ok(value) = std::env::var(name)
+        && !value.trim().is_empty()
+    {
+        return value.trim().to_string();
+    }
+    if cfg!(debug_assertions) {
+        tracing::warn!(
+            variable = name,
+            default = debug_default,
+            "using local debug default"
+        );
+        return debug_default.to_string();
+    }
+    panic!("{name} must be set and non-empty");
+}
+
+fn public_url(name: &str, debug_default: &str) -> String {
+    let raw = runtime_env(name, debug_default);
+    let parsed =
+        reqwest::Url::parse(&raw).unwrap_or_else(|_| panic!("{name} must be an absolute URL"));
+    assert!(
+        matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some(),
+        "{name} must be an absolute HTTP(S) URL"
+    );
+    raw.trim_end_matches('/').to_string()
 }
 
 /// Refuse to start with a JWT secret that is too short or matches a known-weak

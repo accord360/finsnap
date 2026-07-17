@@ -23,26 +23,6 @@
 //! be launched automatically (notably on mobile, where auto-launch still needs
 //! platform wiring — see [`native::open_browser`]).
 
-/// Google OAuth **web** client ID, used by the browser JS SDK path.
-/// The origin serving this app (e.g. `http://localhost:3000`) must be listed as
-/// an "Authorized JavaScript origin" for this client in the Google Cloud console.
-/// (Native builds use [`native`]'s own "Desktop app" client instead.)
-#[cfg_attr(not(feature = "web"), allow(dead_code))]
-pub const GOOGLE_CLIENT_ID: &str = match option_env!("GOOGLE_CLIENT_ID") {
-    Some(v) => v,
-    None => "927358316150-eir47746nb0t08c6g1q3ddmqj54df48d.apps.googleusercontent.com",
-};
-
-/// Meta/Facebook app ID, injected at build time from `.env` (via `build.rs`).
-/// Add your origin to the app's allowed domains in the Meta console to enable web
-/// login. Empty → the button reports it's not configured instead of opening a
-/// broken popup.
-#[cfg_attr(not(feature = "web"), allow(dead_code))]
-pub const FACEBOOK_APP_ID: &str = match option_env!("FACEBOOK_APP_ID") {
-    Some(v) => v,
-    None => "",
-};
-
 /// `true` when the app runs as a native binary (desktop/mobile) rather than in a
 /// web browser. The UI reads this to tell the user that signing in will open
 /// their system browser, and to show the manual fallback link.
@@ -107,9 +87,10 @@ mod web {
     /// `manual_url` is unused on web — the popup opens in the same browser, so
     /// there's no separate system browser to fall back to.
     pub async fn google_sign_in(
+        client_id: String,
         _manual_url: Signal<Option<String>>,
     ) -> Result<super::GoogleAuth, String> {
-        let script = GOOGLE_JS.replace("__CLIENT_ID__", super::GOOGLE_CLIENT_ID);
+        let script = GOOGLE_JS.replace("__CLIENT_ID__", &client_id);
         run_and_recv_token(script)
             .await
             .map(super::GoogleAuth::AccessToken)
@@ -117,14 +98,10 @@ mod web {
 
     /// Open Facebook's login popup and return an access token.
     pub async fn facebook_sign_in(
+        app_id: String,
         _manual_url: Signal<Option<String>>,
     ) -> Result<super::FacebookAuth, String> {
-        if super::FACEBOOK_APP_ID.is_empty() {
-            return Err(
-                "Facebook login isn't configured yet — set FACEBOOK_APP_ID in .env".to_string(),
-            );
-        }
-        let script = FACEBOOK_JS.replace("__APP_ID__", super::FACEBOOK_APP_ID);
+        let script = FACEBOOK_JS.replace("__APP_ID__", &app_id);
         run_and_recv_token(script)
             .await
             .map(super::FacebookAuth::AccessToken)
@@ -191,40 +168,22 @@ mod native {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    /// Google OAuth client for the **native** flow, injected at **build time**
-    /// via `option_env!` (there's no useful runtime environment on wasm/mobile).
-    ///
-    /// This is a single **"Desktop app"** client, shared by desktop *and* mobile:
-    /// the loopback flow below only works with a client type that permits
-    /// `http://127.0.0.1:<port>` redirects, which is the Desktop type. Set it in
-    /// `.env` (loaded by `build.rs`) and rebuild — Cargo re-runs on change:
-    ///
-    /// ```dotenv
-    /// GOOGLE_DESKTOP_CLIENT_ID=…apps.googleusercontent.com
-    /// GOOGLE_DESKTOP_CLIENT_SECRET=…
-    /// ```
-    const GOOGLE_NATIVE_CLIENT_ID: &str = match option_env!("GOOGLE_DESKTOP_CLIENT_ID") {
-        Some(v) => v,
-        None => "",
-    };
-
     /// Open Google's consent screen in the system browser and return the
     /// authorization code (plus PKCE verifier) for the server to exchange. The
     /// client secret intentionally never lives in the app.
     pub async fn google_sign_in(
+        client_id: String,
         manual_url: Signal<Option<String>>,
     ) -> Result<super::GoogleAuth, String> {
-        if GOOGLE_NATIVE_CLIENT_ID.is_empty() {
-            return Err("Google sign-in isn't configured for this build — set \
-                 GOOGLE_DESKTOP_CLIENT_ID in apps/finsnap-ui/.env and rebuild."
-                .to_string());
-        }
         // Google "Desktop" clients accept any 127.0.0.1 port, so bind a random one.
+        let auth_client_id = client_id.clone();
         let (code, code_verifier, redirect_uri) = run_loopback(
             manual_url,
             "127.0.0.1:0",
             |port| format!("http://127.0.0.1:{port}"),
-            google_authorize_url,
+            move |redirect_uri, challenge, state| {
+                google_authorize_url(&auth_client_id, redirect_uri, challenge, state)
+            },
         )
         .await?;
         Ok(super::GoogleAuth::Code {
@@ -243,19 +202,18 @@ mod native {
     /// Open Meta's consent screen in the system browser and return the
     /// authorization code for the server to exchange (with the app secret).
     pub async fn facebook_sign_in(
+        app_id: String,
         manual_url: Signal<Option<String>>,
     ) -> Result<super::FacebookAuth, String> {
-        if super::FACEBOOK_APP_ID.is_empty() {
-            return Err("Facebook login isn't configured for this build — set \
-                 FACEBOOK_APP_ID in apps/finsnap-ui/.env and rebuild."
-                .to_string());
-        }
         // Fixed port + `localhost` host to match the URI registered with Meta.
+        let auth_app_id = app_id.clone();
         let (code, _verifier, redirect_uri) = run_loopback(
             manual_url,
             &format!("127.0.0.1:{FACEBOOK_REDIRECT_PORT}"),
             |_port| format!("http://localhost:{FACEBOOK_REDIRECT_PORT}/"),
-            facebook_authorize_url,
+            move |redirect_uri, challenge, state| {
+                facebook_authorize_url(&auth_app_id, redirect_uri, challenge, state)
+            },
         )
         .await?;
         Ok(super::FacebookAuth::Code { code, redirect_uri })
@@ -300,7 +258,12 @@ mod native {
         Ok((code, verifier, redirect_uri))
     }
 
-    fn google_authorize_url(redirect_uri: &str, challenge: &str, state: &str) -> String {
+    fn google_authorize_url(
+        client_id: &str,
+        redirect_uri: &str,
+        challenge: &str,
+        state: &str,
+    ) -> String {
         let enc = urlencoding::encode;
         format!(
             "https://accounts.google.com/o/oauth2/v2/auth\
@@ -312,7 +275,7 @@ mod native {
              &code_challenge_method=S256\
              &state={}\
              &prompt=select_account",
-            enc(GOOGLE_NATIVE_CLIENT_ID),
+            enc(client_id),
             enc(redirect_uri),
             enc("openid email profile"),
             enc(challenge),
@@ -320,7 +283,12 @@ mod native {
         )
     }
 
-    fn facebook_authorize_url(redirect_uri: &str, _challenge: &str, state: &str) -> String {
+    fn facebook_authorize_url(
+        app_id: &str,
+        redirect_uri: &str,
+        _challenge: &str,
+        state: &str,
+    ) -> String {
         let enc = urlencoding::encode;
         // No PKCE challenge: the server exchanges the code with the app secret.
         format!(
@@ -330,7 +298,7 @@ mod native {
              &response_type=code\
              &scope={}\
              &state={}",
-            enc(super::FACEBOOK_APP_ID),
+            enc(app_id),
             enc(redirect_uri),
             enc("email,public_profile"),
             enc(state),

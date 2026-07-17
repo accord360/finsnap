@@ -48,6 +48,18 @@ pub async fn list_friends(
     // or Python's {u.id: u.name for u in users}
     let user_names: HashMap<Uuid, String> = users.into_iter().map(|u| (u.id, u.name)).collect();
 
+    Ok(Json(calculate_user_balances(
+        user_id, debts, payments, user_names,
+    )))
+}
+
+#[doc(hidden)]
+pub fn calculate_user_balances(
+    user_id: Uuid,
+    debts: Vec<crate::models::expense::DebtRow>,
+    payments: Vec<crate::models::expense::DebtRow>,
+    user_names: HashMap<Uuid, String>,
+) -> UserBalances {
     // net_balance[(a, b)] = how much `a` owes `b` (can be negative)
     let mut net: HashMap<(Uuid, Uuid), Decimal> = HashMap::new();
 
@@ -69,11 +81,11 @@ pub async fn list_friends(
     let mut per_counterpart: HashMap<Uuid, Decimal> = HashMap::new();
     for ((debtor, creditor), amount) in net {
         if debtor == user_id {
-            // user_id owes `creditor`
-            *per_counterpart.entry(creditor).or_insert(Decimal::ZERO) += amount;
+            // The caller owes `creditor`: negative from the caller's perspective.
+            *per_counterpart.entry(creditor).or_insert(Decimal::ZERO) -= amount;
         } else if creditor == user_id {
-            // `debtor` owes user_id → flip sign (negative = they owe you)
-            *per_counterpart.entry(debtor).or_insert(Decimal::ZERO) -= amount;
+            // `debtor` owes the caller: positive from the caller's perspective.
+            *per_counterpart.entry(debtor).or_insert(Decimal::ZERO) += amount;
         }
         // else: unrelated pair, skip
     }
@@ -91,5 +103,5 @@ pub async fn list_friends(
         })
         .collect();
 
-    Ok(Json(UserBalances { user_id, balances }))
+    UserBalances { user_id, balances }
 }

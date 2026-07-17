@@ -241,7 +241,8 @@ pub async fn join_with_invite(
     }))
 }
 
-fn validated_name(name: String) -> AppResult<String> {
+#[doc(hidden)]
+pub fn validated_name(name: String) -> AppResult<String> {
     let name = name.trim().to_string();
     if name.is_empty() {
         return Err(AppError::BadRequest("group name is required".to_string()));
@@ -254,7 +255,8 @@ fn validated_name(name: String) -> AppResult<String> {
     Ok(name)
 }
 
-fn normalized_image_url(image_url: Option<String>) -> AppResult<Option<String>> {
+#[doc(hidden)]
+pub fn normalized_image_url(image_url: Option<String>) -> AppResult<Option<String>> {
     let Some(image_url) = image_url else {
         return Ok(None);
     };

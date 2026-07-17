@@ -77,8 +77,10 @@ services:
       RUST_LOG: info
       OTLP_ENDPOINT: http://jaeger:4317
       JWT_SECRET: ${JWT_SECRET:-local-compose-jwt-secret-change-me-32-bytes-minimum}
+      APP_ENVIRONMENT: local
+      PUBLIC_APP_URL: http://localhost:3000
+      PUBLIC_API_URL: http://localhost:3001
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-local-dev-google-client-id}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_DESKTOP_CLIENT_ID: ${GOOGLE_DESKTOP_CLIENT_ID:-}
       GOOGLE_DESKTOP_CLIENT_SECRET: ${GOOGLE_DESKTOP_CLIENT_SECRET:-}
       FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
@@ -91,12 +93,6 @@ services:
     build:
       context: .
       dockerfile: apps/finsnap-ui/Dockerfile.web
-      args:
-        # This URL is used by the user's browser, not by the nginx container.
-        FINSNAP_API_BASE: ${FINSNAP_API_BASE:-http://localhost:3001}
-        GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-        GOOGLE_DESKTOP_CLIENT_ID: ${GOOGLE_DESKTOP_CLIENT_ID:-}
-        FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
     profiles:
       - app
       - full

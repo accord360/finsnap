@@ -75,14 +75,19 @@ pub async fn create_tag(
     AuthUser(user_id): AuthUser,
     Json(req): Json<CreateExpenseTagRequest>,
 ) -> AppResult<(StatusCode, Json<ExpenseTag>)> {
-    let name = req.name.trim();
-    let length = name.chars().count();
-    if !(1..=32).contains(&length) {
+    let name = validated_name(&req.name)?;
+
+    let tag = expense_tag_repo::create_or_get(&state.db, user_id, name).await?;
+    Ok((StatusCode::CREATED, Json(tag)))
+}
+
+#[doc(hidden)]
+pub fn validated_name(name: &str) -> AppResult<&str> {
+    let name = name.trim();
+    if !(1..=32).contains(&name.chars().count()) {
         return Err(AppError::BadRequest(
             "tag name must be between 1 and 32 characters".to_string(),
         ));
     }
-
-    let tag = expense_tag_repo::create_or_get(&state.db, user_id, name).await?;
-    Ok((StatusCode::CREATED, Json(tag)))
+    Ok(name)
 }

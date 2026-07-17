@@ -6,6 +6,7 @@ pub use finsnap_shared::auth::{
     UpdateNameRequest,
 };
 pub use finsnap_shared::common::ListResponse;
+pub use finsnap_shared::config::PublicConfig;
 pub use finsnap_shared::expense::{
     CreateExpenseRequest, Expense, ExpenseResponse, PaymentInput, SplitInput, UpdateExpenseRequest,
 };
@@ -48,9 +49,11 @@ const DEFAULT_API_BASE: &str = "http://localhost:3001";
 /// the build-time `FINSNAP_API_BASE` (baked by `build.rs` from `.env`) or the
 /// localhost default. HTTPS still matters there: the JWT bearer token must
 /// never travel over plaintext HTTP.
-fn resolved_api_base() -> &'static str {
-    static BASE: OnceLock<String> = OnceLock::new();
-    BASE.get_or_init(|| {
+static BOOTSTRAP_API_BASE: OnceLock<String> = OnceLock::new();
+static PUBLIC_API_BASE: OnceLock<String> = OnceLock::new();
+
+fn bootstrap_api_base() -> &'static str {
+    BOOTSTRAP_API_BASE.get_or_init(|| {
         #[cfg(target_arch = "wasm32")]
         if let Some(location) = web_sys::window().map(|w| w.location()) {
             let hostname = location.hostname().unwrap_or_default();
@@ -66,6 +69,13 @@ fn resolved_api_base() -> &'static str {
             None => DEFAULT_API_BASE.to_string(),
         }
     })
+}
+
+fn resolved_api_base() -> &'static str {
+    PUBLIC_API_BASE
+        .get()
+        .map(String::as_str)
+        .unwrap_or_else(|| bootstrap_api_base())
 }
 
 /// Display handle for the API base, so existing `format!("{API_BASE}/…")` call
@@ -114,6 +124,27 @@ fn auth_request(method: reqwest::Method, url: String) -> reqwest::RequestBuilder
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+pub async fn fetch_public_config() -> Result<PublicConfig, String> {
+    let resp = client()
+        .get(format!("{}/public/config", bootstrap_api_base()))
+        .send()
+        .await
+        .map_err(|e| format!("could not reach FinSnap: {e}"))?;
+    if resp.status().is_success() {
+        let mut config: PublicConfig = resp.json().await.map_err(|e| e.to_string())?;
+        let parsed = reqwest::Url::parse(&config.public_api_url)
+            .map_err(|_| "server returned an invalid public API URL".to_string())?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+            return Err("server returned an invalid public API URL".to_string());
+        }
+        config.public_api_url = config.public_api_url.trim_end_matches('/').to_string();
+        let _ = PUBLIC_API_BASE.set(config.public_api_url.clone());
+        Ok(config)
+    } else {
+        Err(auth_error(resp).await)
+    }
+}
+
 /// Parse an error body of the shape `{ "error": "..." }` into a friendly string,
 /// falling back to the HTTP status when the body isn't the expected shape.
 async fn auth_error(resp: reqwest::Response) -> String {
@@ -135,7 +166,7 @@ pub async fn signup(name: &str, email: &str, password: &str) -> Result<AuthRespo
         password: password.to_string(),
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/signup"))
+        .post(format!("{API_BASE}/public/auth/signup"))
         .json(&body)
         .send()
         .await
@@ -153,7 +184,7 @@ pub async fn login(email: &str, password: &str) -> Result<AuthResponse, String> 
         password: password.to_string(),
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/login"))
+        .post(format!("{API_BASE}/public/auth/login"))
         .json(&body)
         .send()
         .await
@@ -189,7 +220,7 @@ pub async fn google_login(auth: crate::oauth::GoogleAuth) -> Result<AuthResponse
         },
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/google"))
+        .post(format!("{API_BASE}/public/auth/google"))
         .json(&body)
         .send()
         .await
@@ -206,7 +237,7 @@ pub async fn start_password_setup(email: &str) -> Result<StartPasswordSetupRespo
         email: email.to_string(),
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/password-setup/start"))
+        .post(format!("{API_BASE}/public/auth/password-setup/start"))
         .json(&body)
         .send()
         .await
@@ -229,7 +260,7 @@ pub async fn confirm_password_setup(
         password: password.to_string(),
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/password-setup/confirm"))
+        .post(format!("{API_BASE}/public/auth/password-setup/confirm"))
         .json(&body)
         .send()
         .await
@@ -355,7 +386,7 @@ pub async fn facebook_login(auth: crate::oauth::FacebookAuth) -> Result<AuthResp
         },
     };
     let resp = client()
-        .post(format!("{API_BASE}/auth/facebook"))
+        .post(format!("{API_BASE}/public/auth/facebook"))
         .json(&body)
         .send()
         .await

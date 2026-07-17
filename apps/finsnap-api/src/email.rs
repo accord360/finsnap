@@ -25,23 +25,21 @@ impl SmtpConfig {
     /// `SMTP_FROM`, `SMTP_FROM_NAME`. Returns `None` if the required vars are
     /// missing so the app can run without email in development.
     pub fn from_env() -> Option<Self> {
-        let host = std::env::var("SMTP_HOST").ok().filter(|s| !s.is_empty())?;
-        let username = std::env::var("SMTP_USERNAME")
-            .ok()
-            .filter(|s| !s.is_empty())?;
-        let password = std::env::var("SMTP_PASSWORD")
-            .ok()
-            .filter(|s| !s.is_empty())?;
-        let port = std::env::var("SMTP_PORT")
-            .ok()
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    #[doc(hidden)]
+    pub fn from_lookup(mut lookup: impl FnMut(&str) -> Option<String>) -> Option<Self> {
+        let host = lookup("SMTP_HOST").filter(|s| !s.is_empty())?;
+        let username = lookup("SMTP_USERNAME").filter(|s| !s.is_empty())?;
+        let password = lookup("SMTP_PASSWORD").filter(|s| !s.is_empty())?;
+        let port = lookup("SMTP_PORT")
             .and_then(|p| p.parse().ok())
             .unwrap_or(587);
-        let from_email = std::env::var("SMTP_FROM")
-            .ok()
+        let from_email = lookup("SMTP_FROM")
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| username.clone());
-        let from_name = std::env::var("SMTP_FROM_NAME")
-            .ok()
+        let from_name = lookup("SMTP_FROM_NAME")
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "FinSnap".to_string());
         Some(SmtpConfig {

@@ -6,5 +6,6 @@ pub mod group_expense_tags;
 pub mod groups;
 pub mod payments;
 pub mod preferences;
+pub mod public_config;
 pub mod settlements;
 pub mod users;

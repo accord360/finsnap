@@ -50,6 +50,9 @@ async fn missing_token_is_unauthorized(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: "test-secret".into(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),
@@ -70,10 +73,42 @@ async fn missing_token_is_unauthorized(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test]
+async fn public_config_is_available_without_a_token(pool: sqlx::PgPool) {
+    let state = Arc::new(AppState {
+        db: pool,
+        jwt_secret: "test-secret".into(),
+        environment: "test".into(),
+        public_app_url: "https://app.example".into(),
+        public_api_url: "https://app.example/api".into(),
+        google_client_id: "web-google".into(),
+        google_desktop_client_id: String::new(),
+        google_desktop_client_secret: String::new(),
+        facebook_app_id: "  ".into(),
+        facebook_app_secret: String::new(),
+        smtp: None,
+    });
+    let app = app(state);
+
+    let (status, body) = send(&app, http::Method::GET, "/public/config", None, None).await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+
+    let config: finsnap_shared::config::PublicConfig = serde_json::from_str(&body).unwrap();
+    assert_eq!(config.environment, "test");
+    assert_eq!(config.public_app_url, "https://app.example");
+    assert_eq!(config.public_api_url, "https://app.example/api");
+    assert_eq!(config.oauth.web.google.as_deref(), Some("web-google"));
+    assert_eq!(config.oauth.web.facebook, None);
+    assert_eq!(config.oauth.native.google, None);
+}
+
+#[sqlx::test]
 async fn invalid_token_is_unauthorized(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: "test-secret".into(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),
@@ -98,6 +133,9 @@ async fn valid_token_can_list_own_groups(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: secret.to_string(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),
@@ -135,6 +173,9 @@ async fn cross_user_group_access_is_forbidden(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: secret.to_string(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),
@@ -217,6 +258,9 @@ async fn cross_user_expense_access_is_forbidden(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: secret.to_string(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),
@@ -258,6 +302,9 @@ async fn balances_returned_only_for_caller(pool: sqlx::PgPool) {
     let state = Arc::new(AppState {
         db: pool,
         jwt_secret: secret.to_string(),
+        environment: "test".into(),
+        public_app_url: "http://localhost:3000".into(),
+        public_api_url: "http://localhost:3001".into(),
         google_client_id: String::new(),
         google_desktop_client_id: String::new(),
         google_desktop_client_secret: String::new(),

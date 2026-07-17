@@ -117,7 +117,8 @@ pub async fn update_expense_group_tags(
     Ok(Json(ListResponse::new(tags)))
 }
 
-fn validated_name(name: &str) -> AppResult<&str> {
+#[doc(hidden)]
+pub fn validated_name(name: &str) -> AppResult<&str> {
     let name = name.trim();
     if !(1..=32).contains(&name.chars().count()) {
         return Err(AppError::BadRequest(

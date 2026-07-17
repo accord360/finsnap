@@ -114,45 +114,43 @@ fn BalanceCard(friend: Friend) -> Element {
 
     rsx! {
         Link { to: Route::FriendDetail { id: uid }, class: "block bg-white rounded-xl border border-gray-100 shadow-sm px-4 sm:px-5 py-4 transition-colors hover:bg-gray-50",
-        div { class: "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
-            div { class: "min-w-0 flex-1",
-                div { class: "flex min-w-0 items-center gap-3 sm:gap-4",
-                    div {
-                        class: "w-11 h-11 rounded-full flex items-center justify-center text-white font-bold",
-                        style: "background-color: {friend.user.color}",
-                        "{friend.user.initials}"
-                    }
-                    div { class: "min-w-0",
+            div { class: "flex min-w-0 items-start gap-3 sm:gap-4",
+                div {
+                    class: "h-11 w-11 shrink-0 rounded-full flex items-center justify-center text-white font-bold",
+                    style: "background-color: {friend.user.color}",
+                    "{friend.user.initials}"
+                }
+                div { class: "min-w-0 flex-1",
+                    div { class: "sm:flex sm:items-center sm:justify-between sm:gap-6",
+                        div { class: "min-w-0",
                         p { class: "font-semibold text-gray-900 truncate", "{friend.user.name}" }
                         p { class: "text-xs text-gray-400 mt-0.5", "{friend.last_activity}" }
+                        }
+                        div { class: "mt-4 text-left sm:mt-0 sm:shrink-0 sm:text-right",
+                            if owes_you {
+                                p { class: "text-sm font-semibold {theme::TEXT_POSITIVE}", "owes you {crate::money::format(friend.balance)}" }
+                            } else if friend.balance < 0.0 {
+                                p { class: "text-sm font-semibold {theme::TEXT_NEGATIVE}", "you owe {crate::money::format((-friend.balance).abs())}" }
+                            } else {
+                                p { class: "text-sm font-semibold text-gray-400", "settled up" }
+                            }
+                        }
                     }
-                }
-                if !friend.group_statuses.is_empty() {
-                    div { class: "mt-3 space-y-1.5 pl-14",
-                        for status in friend.group_statuses.iter() {
-                            div { key: "{status.group_id}", class: "text-xs",
-                                GroupStatus {
-                                    friend_name: friend.user.name.clone(),
-                                    group_name: status.group_name.clone(),
-                                    balance: status.balance,
+                    if !friend.group_statuses.is_empty() {
+                        div { class: "mt-3 space-y-1.5",
+                            for status in friend.group_statuses.iter() {
+                                div { key: "{status.group_id}", class: "text-xs",
+                                    GroupStatus {
+                                        friend_name: friend.user.name.clone(),
+                                        group_name: status.group_name.clone(),
+                                        balance: status.balance,
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            div { class: "flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-5",
-                div { class: "text-left sm:text-right",
-                    if owes_you {
-                        p { class: "text-sm font-semibold {theme::TEXT_POSITIVE}", "owes you {crate::money::format(friend.balance)}" }
-                    } else if friend.balance < 0.0 {
-                        p { class: "text-sm font-semibold {theme::TEXT_NEGATIVE}", "you owe {crate::money::format((-friend.balance).abs())}" }
-                    } else {
-                        p { class: "text-sm font-semibold text-gray-400", "settled up" }
-                    }
-                }
-            }
-        }
         }
     }
 }

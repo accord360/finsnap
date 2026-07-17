@@ -15,7 +15,7 @@ use crate::{
     dto::user::ListResponse,
     error::{AppError, AppResult},
     models::expense::Expense,
-    repositories::{expense_repo, group_repo},
+    repositories::{expense_repo, expense_tag_repo, group_expense_tag_repo, group_repo},
 };
 
 pub async fn create_expense(
@@ -56,16 +56,34 @@ pub async fn create_expense(
     }
 
     validate_group_membership(&state.db, req.group_id, &req.payments, &req.splits).await?;
+    // Keep personal and group tag IDs separate at the API boundary. This is
+    // intentionally not the former single `tag_ids` field.
+    let personal_tag_ids = unique_tag_ids(req.personal_tag_ids);
+    let group_tag_ids = unique_tag_ids(req.group_tag_ids);
+    validate_tag_scope(
+        &state.db,
+        user_id,
+        req.group_id,
+        &personal_tag_ids,
+        &group_tag_ids,
+    )
+    .await?;
 
     let (expense, payments, splits) = expense_repo::create(
         &state.db,
-        req.description,
-        req.total_amount,
-        req.group_id,
-        req.payments,
-        req.splits,
+        expense_repo::CreateExpenseParams {
+            created_by: user_id,
+            description: req.description,
+            total_amount: req.total_amount,
+            group_id: req.group_id,
+            payments: req.payments,
+            splits: req.splits,
+            personal_tag_ids,
+            group_tag_ids,
+        },
     )
     .await?;
+    let (personal_tags, group_tags) = response_tags(&state.db, &expense, user_id).await?;
 
     Ok((
         StatusCode::CREATED,
@@ -73,6 +91,8 @@ pub async fn create_expense(
             expense,
             payments,
             splits,
+            personal_tags,
+            group_tags,
         }),
     ))
 }
@@ -98,11 +118,14 @@ pub async fn get_expense(
 
     let splits = expense_repo::find_splits(&state.db, id).await?;
     let payments = expense_repo::find_payments(&state.db, id).await?;
+    let (personal_tags, group_tags) = response_tags(&state.db, &expense, user_id).await?;
 
     Ok(Json(ExpenseResponse {
         expense,
         payments,
         splits,
+        personal_tags,
+        group_tags,
     }))
 }
 
@@ -135,7 +158,6 @@ pub async fn update_expense(
     }
 
     validate_group_membership(&state.db, req.group_id, &req.payments, &req.splits).await?;
-
     let (expense, payments, splits) = expense_repo::update(
         &state.db,
         id,
@@ -147,11 +169,14 @@ pub async fn update_expense(
     )
     .await?
     .ok_or_else(|| AppError::NotFound(format!("expense {id} not found")))?;
+    let (personal_tags, group_tags) = response_tags(&state.db, &expense, user_id).await?;
 
     Ok(Json(ExpenseResponse {
         expense,
         payments,
         splits,
+        personal_tags,
+        group_tags,
     }))
 }
 
@@ -166,6 +191,79 @@ pub async fn delete_expense(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound(format!("expense {id} not found")))
+    }
+}
+
+fn unique_tag_ids(tag_ids: Vec<Uuid>) -> Vec<Uuid> {
+    let mut seen = HashSet::with_capacity(tag_ids.len());
+    tag_ids
+        .into_iter()
+        .filter(|tag_id| seen.insert(*tag_id))
+        .collect()
+}
+
+async fn validate_tag_ownership(
+    db: &sqlx::PgPool,
+    user_id: Uuid,
+    tag_ids: &[Uuid],
+) -> AppResult<()> {
+    if expense_tag_repo::all_owned_by(db, user_id, tag_ids).await? {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest(
+            "one or more expense tags do not belong to you".to_string(),
+        ))
+    }
+}
+
+async fn validate_tag_scope(
+    db: &sqlx::PgPool,
+    user_id: Uuid,
+    group_id: Option<Uuid>,
+    personal_tag_ids: &[Uuid],
+    group_tag_ids: &[Uuid],
+) -> AppResult<()> {
+    if let Some(group_id) = group_id {
+        if !personal_tag_ids.is_empty() {
+            return Err(AppError::BadRequest(
+                "personal tags cannot be used on group expenses".to_string(),
+            ));
+        }
+        if group_expense_tag_repo::all_belong_to_group(db, group_id, group_tag_ids).await? {
+            Ok(())
+        } else {
+            Err(AppError::BadRequest(
+                "one or more group tags do not belong to this group".to_string(),
+            ))
+        }
+    } else {
+        if !group_tag_ids.is_empty() {
+            return Err(AppError::BadRequest(
+                "group tags cannot be used on non-group expenses".to_string(),
+            ));
+        }
+        validate_tag_ownership(db, user_id, personal_tag_ids).await
+    }
+}
+
+async fn response_tags(
+    db: &sqlx::PgPool,
+    expense: &Expense,
+    user_id: Uuid,
+) -> AppResult<(
+    Vec<finsnap_shared::expense_tag::ExpenseTag>,
+    Vec<finsnap_shared::expense_tag::GroupExpenseTag>,
+)> {
+    if expense.group_id.is_some() {
+        Ok((
+            Vec::new(),
+            group_expense_tag_repo::find_for_expense(db, expense.id).await?,
+        ))
+    } else {
+        Ok((
+            expense_tag_repo::find_for_expense_and_user(db, expense.id, user_id).await?,
+            Vec::new(),
+        ))
     }
 }
 

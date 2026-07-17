@@ -7,13 +7,20 @@ use crate::{
     models::expense::{DebtRow, Expense, ExpensePayment, ExpenseSplit},
 };
 
+pub struct CreateExpenseParams {
+    pub created_by: Uuid,
+    pub description: String,
+    pub total_amount: Decimal,
+    pub group_id: Option<Uuid>,
+    pub payments: Vec<PaymentInput>,
+    pub splits: Vec<SplitInput>,
+    pub personal_tag_ids: Vec<Uuid>,
+    pub group_tag_ids: Vec<Uuid>,
+}
+
 pub async fn create(
     pool: &PgPool,
-    description: String,
-    total_amount: Decimal,
-    group_id: Option<Uuid>,
-    payments: Vec<PaymentInput>,
-    splits: Vec<SplitInput>,
+    params: CreateExpenseParams,
 ) -> Result<(Expense, Vec<ExpensePayment>, Vec<ExpenseSplit>), sqlx::Error> {
     // begin() starts a transaction — like Go's db.BeginTx(ctx, nil)
     // The transaction auto-rolls back when `tx` is dropped if we don't commit.
@@ -21,18 +28,19 @@ pub async fn create(
     let mut tx = pool.begin().await?;
 
     let expense = sqlx::query_as::<_, Expense>(
-        "INSERT INTO expenses (description, total_amount, group_id)
-         VALUES ($1, $2, $3)
+        "INSERT INTO expenses (description, total_amount, group_id, created_by)
+         VALUES ($1, $2, $3, $4)
          RETURNING *",
     )
-    .bind(&description)
-    .bind(total_amount)
-    .bind(group_id)
+    .bind(&params.description)
+    .bind(params.total_amount)
+    .bind(params.group_id)
+    .bind(params.created_by)
     .fetch_one(&mut *tx)
     .await?;
 
-    let mut result_payments = Vec::with_capacity(payments.len());
-    for payment in payments {
+    let mut result_payments = Vec::with_capacity(params.payments.len());
+    for payment in params.payments {
         let p = sqlx::query_as::<_, ExpensePayment>(
             "INSERT INTO expense_payments (expense_id, user_id, amount)
              VALUES ($1, $2, $3)
@@ -46,9 +54,9 @@ pub async fn create(
         result_payments.push(p);
     }
 
-    let mut result_splits = Vec::with_capacity(splits.len());
+    let mut result_splits = Vec::with_capacity(params.splits.len());
 
-    for split in splits {
+    for split in params.splits {
         let s = sqlx::query_as::<_, ExpenseSplit>(
             "INSERT INTO expense_splits (expense_id, user_id, amount)
              VALUES ($1, $2, $3)
@@ -63,12 +71,34 @@ pub async fn create(
         result_splits.push(s);
     }
 
+    for tag_id in params.personal_tag_ids {
+        sqlx::query(
+            "INSERT INTO expense_tag_assignments (expense_id, tag_id)
+             VALUES ($1, $2)",
+        )
+        .bind(expense.id)
+        .bind(tag_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    for tag_id in params.group_tag_ids {
+        sqlx::query(
+            "INSERT INTO group_expense_tag_assignments (expense_id, tag_id)
+             VALUES ($1, $2)",
+        )
+        .bind(expense.id)
+        .bind(tag_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
     tx.commit().await?;
     Ok((expense, result_payments, result_splits))
 }
 
-/// Expenses the given user is involved in: they paid, they owe a split, or the
-/// expense belongs to a group they're a member of.
+/// Expenses the given user created or is involved in: they paid, they owe a
+/// split, or the expense belongs to a group they're a member of.
 pub async fn find_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Expense>, sqlx::Error> {
     sqlx::query_as::<_, Expense>(
         "SELECT DISTINCT e.* FROM expenses e
@@ -78,6 +108,7 @@ pub async fn find_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Expense>,
          WHERE gm.user_id IS NOT NULL
             OR ep.user_id IS NOT NULL
             OR es.user_id IS NOT NULL
+            OR e.created_by = $1
          ORDER BY e.created_at DESC",
     )
     .bind(user_id)
@@ -131,17 +162,49 @@ pub async fn is_participant(
     let row: Option<(i64,)> = sqlx::query_as(
         "SELECT 1::BIGINT FROM expenses e
          WHERE e.id = $1
-           AND EXISTS (
+           AND (
+             e.created_by = $2
+             OR EXISTS (
              SELECT 1 FROM expense_payments ep
              WHERE ep.expense_id = e.id AND ep.user_id = $2
-           )
-         OR EXISTS (
+             )
+             OR EXISTS (
              SELECT 1 FROM expense_splits es
              WHERE es.expense_id = e.id AND es.user_id = $2
-           )
-         OR EXISTS (
+             )
+             OR EXISTS (
              SELECT 1 FROM group_members gm
              WHERE gm.group_id = e.group_id AND gm.user_id = $2
+             )
+           )",
+    )
+    .bind(expense_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// Tag access is narrower than expense visibility: the creator or somebody
+/// directly present in the payment/split rows may manage their personal tags.
+pub async fn can_manage_tags(
+    pool: &PgPool,
+    expense_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1::BIGINT FROM expenses e
+         WHERE e.id = $1
+           AND (
+             e.created_by = $2
+             OR EXISTS (
+               SELECT 1 FROM expense_payments ep
+               WHERE ep.expense_id = e.id AND ep.user_id = $2
+             )
+             OR EXISTS (
+               SELECT 1 FROM expense_splits es
+               WHERE es.expense_id = e.id AND es.user_id = $2
+             )
            )",
     )
     .bind(expense_id)
@@ -169,6 +232,25 @@ pub async fn update(
     splits: Vec<SplitInput>,
 ) -> Result<Option<(Expense, Vec<ExpensePayment>, Vec<ExpenseSplit>)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
+
+    let previous_group_id =
+        sqlx::query_scalar::<_, Option<Uuid>>("SELECT group_id FROM expenses WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+
+    if previous_group_id.is_some_and(|previous| previous != group_id) {
+        // A scope change invalidates both kinds of assignment. The caller can
+        // then attach tags from the new scope after the expense update.
+        sqlx::query("DELETE FROM expense_tag_assignments WHERE expense_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM group_expense_tag_assignments WHERE expense_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
 
     let expense = sqlx::query_as::<_, Expense>(
         "UPDATE expenses SET description = $1, total_amount = $2, group_id = $3

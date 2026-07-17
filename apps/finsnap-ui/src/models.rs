@@ -14,52 +14,23 @@ pub struct Group {
     pub uuid: String,
     pub name: String,
     pub emoji: String,
+    pub image_url: Option<String>,
+    pub created_by_uuid: String,
     pub member_ids: Vec<u32>,
+    pub member_roles: Vec<(u32, finsnap_shared::group::GroupMemberRole)>,
+    pub expense_tags: Vec<ExpenseTag>,
     pub your_balance: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ExpenseCategory {
-    Food,
-    Transport,
-    Utilities,
-    Entertainment,
-    Travel,
-    Other,
-}
-
-impl ExpenseCategory {
-    // Icons are rendered via `components::icons::CategoryIcon` (Lucide), so the
-    // UI stays on a single icon set — no emoji here.
-    pub fn label(&self) -> &'static str {
-        match self {
-            Self::Food => "Food",
-            Self::Transport => "Transport",
-            Self::Utilities => "Utilities",
-            Self::Entertainment => "Entertainment",
-            Self::Travel => "Travel",
-            Self::Other => "Other",
+impl Group {
+    /// Stable public route identifier. Persisted groups use their API UUID;
+    /// synthetic/local-only groups fall back to the internal numeric key.
+    pub fn route_id(&self) -> String {
+        if self.uuid.is_empty() {
+            self.id.to_string()
+        } else {
+            self.uuid.clone()
         }
-    }
-    pub fn from_index(i: usize) -> Self {
-        match i {
-            0 => Self::Food,
-            1 => Self::Transport,
-            2 => Self::Utilities,
-            3 => Self::Entertainment,
-            4 => Self::Travel,
-            _ => Self::Other,
-        }
-    }
-    pub fn all() -> Vec<Self> {
-        vec![
-            Self::Food,
-            Self::Transport,
-            Self::Utilities,
-            Self::Entertainment,
-            Self::Travel,
-            Self::Other,
-        ]
     }
 }
 
@@ -67,15 +38,22 @@ impl ExpenseCategory {
 pub struct Expense {
     pub id: u32,
     pub uuid: String,
+    pub created_by_uuid: Option<String>,
     pub description: String,
     pub amount: f64,
     pub payments: Vec<ExpensePayment>,
     pub splits: Vec<ExpenseSplit>,
+    pub tags: Vec<ExpenseTag>,
     pub date: String,
     pub group_id: Option<u32>,
     pub your_share: f64,
-    pub category: ExpenseCategory,
     pub settled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExpenseTag {
+    pub uuid: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]

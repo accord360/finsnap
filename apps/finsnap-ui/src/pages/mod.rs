@@ -4,6 +4,8 @@ pub mod friend_detail;
 pub mod friends;
 pub mod group_detail;
 pub mod group_form;
+pub mod group_settings;
+pub mod group_settlement;
 pub mod groups;
 pub mod landing;
 pub mod new_expense;

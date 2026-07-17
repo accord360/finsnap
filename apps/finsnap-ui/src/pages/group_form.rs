@@ -364,7 +364,10 @@ fn submit_create_group(
     error.set(None);
 
     spawn(async move {
-        let request = api::CreateGroupRequest { name: name.clone() };
+        let request = api::CreateGroupRequest {
+            name: name.clone(),
+            image_url: None,
+        };
         match api::create_group(&request).await {
             Ok(response) => {
                 let local_id = state.write().add_group(name, emoji);
@@ -426,8 +429,14 @@ fn submit_update_group(
             return;
         }
 
-        if let Err(msg) =
-            api::update_group(&group.uuid, &api::UpdateGroupRequest { name: name.clone() }).await
+        if let Err(msg) = api::update_group(
+            &group.uuid,
+            &api::UpdateGroupRequest {
+                name: name.clone(),
+                image_url: group.image_url.clone(),
+            },
+        )
+        .await
         {
             error.set(Some(msg));
             saving.set(false);

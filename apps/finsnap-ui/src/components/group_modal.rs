@@ -30,6 +30,7 @@ pub fn GroupModal(on_close: EventHandler<()>) -> Element {
             tracing::info!("group API call: POST /groups name={:?}", group_name);
             match crate::api::create_group(&finsnap_shared::group::CreateGroupRequest {
                 name: group_name,
+                image_url: None,
             })
             .await
             {

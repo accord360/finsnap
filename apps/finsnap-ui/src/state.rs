@@ -4,6 +4,15 @@ use crate::theme::avatar_color;
 pub const NON_GROUP_EXPENSES_GROUP_ID: u32 = 0;
 pub const NON_GROUP_EXPENSES_GROUP_NAME: &str = "Non Group Expenses";
 
+pub fn can_manage_expense_tags(expense: &Expense, user: &User) -> bool {
+    expense.created_by_uuid.as_deref() == Some(user.uuid.as_str())
+        || expense
+            .payments
+            .iter()
+            .any(|payment| payment.user_id == user.id)
+        || expense.splits.iter().any(|split| split.user_id == user.id)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PaymentAllocation {
     pub group_id: Option<u32>,
@@ -28,6 +37,7 @@ pub struct AppState {
     pub users: Vec<User>,
     pub groups: Vec<Group>,
     pub expenses: Vec<Expense>,
+    pub personal_expense_tags: Vec<ExpenseTag>,
     pub settlements: Vec<Settlement>,
     pub friends: Vec<Friend>,
     pub activity: Vec<ActivityItem>,
@@ -50,6 +60,7 @@ impl AppState {
             users: vec![],
             groups: vec![],
             expenses: vec![],
+            personal_expense_tags: vec![],
             settlements: vec![],
             friends: vec![],
             activity: vec![],
@@ -125,7 +136,7 @@ impl AppState {
             .map(|(i, g)| (g.group.id.to_string(), (i + 1) as u32))
             .collect();
 
-        let groups: Vec<Group> = api_groups
+        let mut groups: Vec<Group> = api_groups
             .iter()
             .enumerate()
             .map(|(i, g)| {
@@ -134,14 +145,49 @@ impl AppState {
                     .iter()
                     .filter_map(|uid| uuid_to_id.get(&uid.to_string()).copied())
                     .collect();
+                let member_roles = g
+                    .members
+                    .iter()
+                    .filter_map(|member| {
+                        uuid_to_id
+                            .get(&member.user_id.to_string())
+                            .map(|user_id| (*user_id, member.role))
+                    })
+                    .collect();
                 Group {
                     id: (i + 1) as u32,
                     uuid: g.group.id.to_string(),
                     name: g.group.name.clone(),
                     emoji: group_emoji(i).to_string(),
+                    image_url: g.group.image_url.clone(),
+                    created_by_uuid: g.group.created_by.to_string(),
                     member_ids: member_u32s,
+                    member_roles,
+                    expense_tags: vec![],
                     your_balance: 0.0,
                 }
+            })
+            .collect();
+
+        for group in &mut groups {
+            group.expense_tags = crate::api::fetch_group_expense_tags(&group.uuid)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|tag| ExpenseTag {
+                    uuid: tag.id.to_string(),
+                    name: tag.name,
+                })
+                .collect();
+        }
+
+        let personal_expense_tags: Vec<ExpenseTag> = crate::api::fetch_expense_tags()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|tag| ExpenseTag {
+                uuid: tag.id.to_string(),
+                name: tag.name,
             })
             .collect();
 
@@ -202,20 +248,38 @@ impl AppState {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
+            let tags = response
+                .as_ref()
+                .map(|response| {
+                    response
+                        .personal_tags
+                        .iter()
+                        .map(|tag| ExpenseTag {
+                            uuid: tag.id.to_string(),
+                            name: tag.name.clone(),
+                        })
+                        .chain(response.group_tags.iter().map(|tag| ExpenseTag {
+                            uuid: tag.id.to_string(),
+                            name: tag.name.clone(),
+                        }))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
 
             expenses.push(Expense {
                 id,
                 uuid: e.id.to_string(),
+                created_by_uuid: e.created_by.map(|user_id| user_id.to_string()),
                 description: e.description.clone(),
                 amount: e.total_amount.to_f64().unwrap_or(0.0),
                 payments,
                 splits,
+                tags,
                 date: parse_date(&e.created_at.to_string()),
                 group_id: e
                     .group_id
                     .and_then(|gid| group_uuid_to_id.get(&gid.to_string()).copied()),
                 your_share,
-                category: ExpenseCategory::Other,
                 settled: false,
             });
         }
@@ -420,6 +484,7 @@ impl AppState {
             users,
             groups,
             expenses,
+            personal_expense_tags,
             settlements,
             friends,
             activity,
@@ -437,7 +502,14 @@ impl AppState {
             uuid: String::new(),
             name,
             emoji,
+            image_url: None,
+            created_by_uuid: self.current_user_uuid.clone(),
             member_ids: vec![self.current_user.id],
+            member_roles: vec![(
+                self.current_user.id,
+                finsnap_shared::group::GroupMemberRole::Owner,
+            )],
+            expense_tags: vec![],
             your_balance: 0.0,
         });
         id
@@ -451,17 +523,35 @@ impl AppState {
 
     pub fn delete_group(&mut self, id: u32) {
         self.groups.retain(|g| g.id != id);
+        // The API uses ON DELETE SET NULL for group expenses. Mirror that
+        // locally so every page immediately moves them to Non Group Expenses.
+        for expense in self
+            .expenses
+            .iter_mut()
+            .filter(|expense| expense.group_id == Some(id))
+        {
+            expense.group_id = None;
+            expense.tags.clear();
+        }
+        self.refresh_derived_balances();
     }
 
     pub fn rename_group(&mut self, id: u32, name: String) {
         if let Some(g) = self.groups.iter_mut().find(|g| g.id == id) {
             g.name = name;
         }
+        self.refresh_friend_balances();
     }
 
     pub fn set_group_emoji(&mut self, id: u32, emoji: String) {
         if let Some(g) = self.groups.iter_mut().find(|g| g.id == id) {
             g.emoji = emoji;
+        }
+    }
+
+    pub fn set_group_image_url(&mut self, id: u32, image_url: Option<String>) {
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == id) {
+            group.image_url = image_url;
         }
     }
 
@@ -496,6 +586,9 @@ impl AppState {
         if let Some(group) = self.groups.iter_mut().find(|g| g.id == group_id) {
             if !group.member_ids.contains(&user_id) {
                 group.member_ids.push(user_id);
+                group
+                    .member_roles
+                    .push((user_id, finsnap_shared::group::GroupMemberRole::Member));
             }
         }
     }
@@ -532,6 +625,19 @@ impl AppState {
         self.groups.iter().find(|g| g.id == id).cloned()
     }
 
+    pub fn get_group_by_route_id(&self, route_id: &str) -> Option<Group> {
+        self.groups
+            .iter()
+            .find(|group| group.uuid == route_id)
+            .cloned()
+            .or_else(|| {
+                route_id
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(|id| self.get_group(id))
+            })
+    }
+
     pub fn group_expenses(&self, group_id: u32) -> Vec<Expense> {
         self.expenses
             .iter()
@@ -551,10 +657,10 @@ impl AppState {
         &mut self,
         description: String,
         amount: f64,
-        category: ExpenseCategory,
         group_id: Option<u32>,
         payments: Vec<ExpensePayment>,
         splits: Vec<ExpenseSplit>,
+        tags: Vec<ExpenseTag>,
         your_share: f64,
     ) -> u32 {
         let id = self.next_id;
@@ -574,14 +680,16 @@ impl AppState {
             Expense {
                 id,
                 uuid: String::new(),
+                created_by_uuid: (!self.current_user_uuid.is_empty())
+                    .then(|| self.current_user_uuid.clone()),
                 description: description.clone(),
                 amount,
                 payments,
                 splits,
+                tags,
                 date: today_label(),
                 group_id,
                 your_share,
-                category,
                 settled: false,
             },
         );
@@ -590,6 +698,7 @@ impl AppState {
         if let Some(expense) = expense.as_ref() {
             self.apply_expense_balance_delta(expense, 1.0);
         }
+        self.refresh_friend_balances();
         let act_id = self.next_id;
         self.next_id += 1;
         self.activity.insert(
@@ -618,6 +727,7 @@ impl AppState {
         self.recalculate_group_balances();
         if let Some(expense) = deleted {
             self.apply_expense_balance_delta(&expense, -1.0);
+            self.refresh_friend_balances();
             let act_id = self.next_id;
             self.next_id += 1;
             self.activity.insert(
@@ -640,9 +750,9 @@ impl AppState {
         id: u32,
         description: String,
         amount: f64,
-        category: ExpenseCategory,
         payments: Vec<ExpensePayment>,
         splits: Vec<ExpenseSplit>,
+        tags: Vec<ExpenseTag>,
         group_id: Option<u32>,
         your_share: f64,
     ) {
@@ -653,9 +763,9 @@ impl AppState {
         let old_expense = self.expenses[index].clone();
         self.expenses[index].description = description;
         self.expenses[index].amount = amount;
-        self.expenses[index].category = category;
         self.expenses[index].payments = payments;
         self.expenses[index].splits = splits;
+        self.expenses[index].tags = tags;
         self.expenses[index].group_id = group_id;
         self.expenses[index].your_share = your_share;
 
@@ -667,6 +777,7 @@ impl AppState {
 
         self.apply_expense_balance_delta(&old_expense, -1.0);
         self.apply_expense_balance_delta(&updated_expense, 1.0);
+        self.refresh_friend_balances();
 
         let act_id = self.next_id;
         self.next_id += 1;
@@ -682,6 +793,68 @@ impl AppState {
             },
         );
         self.recalculate_group_balances();
+    }
+
+    pub fn upsert_expense_tag(&mut self, tag: ExpenseTag) {
+        if let Some(existing) = self
+            .personal_expense_tags
+            .iter_mut()
+            .find(|existing| existing.uuid == tag.uuid)
+        {
+            *existing = tag;
+        } else {
+            self.personal_expense_tags.push(tag);
+        }
+        self.personal_expense_tags
+            .sort_by_key(|tag| tag.name.to_lowercase());
+    }
+
+    pub fn upsert_group_expense_tag(&mut self, group_id: u32, tag: ExpenseTag) {
+        let Some(group) = self.groups.iter_mut().find(|group| group.id == group_id) else {
+            return;
+        };
+        if let Some(existing) = group
+            .expense_tags
+            .iter_mut()
+            .find(|existing| existing.uuid == tag.uuid)
+        {
+            *existing = tag;
+        } else {
+            group.expense_tags.push(tag);
+        }
+        group
+            .expense_tags
+            .sort_by_key(|tag| tag.name.to_lowercase());
+    }
+
+    pub fn delete_group_expense_tag(&mut self, group_id: u32, tag_id: &str) {
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == group_id) {
+            group.expense_tags.retain(|tag| tag.uuid != tag_id);
+        }
+        for expense in self
+            .expenses
+            .iter_mut()
+            .filter(|expense| expense.group_id == Some(group_id))
+        {
+            expense.tags.retain(|tag| tag.uuid != tag_id);
+        }
+    }
+
+    pub fn set_group_member_role(
+        &mut self,
+        group_id: u32,
+        user_id: u32,
+        role: finsnap_shared::group::GroupMemberRole,
+    ) {
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == group_id) {
+            if let Some((_, existing_role)) = group
+                .member_roles
+                .iter_mut()
+                .find(|(member_id, _)| *member_id == user_id)
+            {
+                *existing_role = role;
+            }
+        }
     }
 
     /// Builds the payment payload for settling the given buckets with a friend.
@@ -803,27 +976,10 @@ impl AppState {
                 group_id: allocation.group_id,
             });
         }
-        let groups = self.groups.clone();
-        let expenses = self.expenses.clone();
-        let settlements = self.settlements.clone();
-        apply_friend_group_statuses(
-            &mut self.friends,
-            &groups,
-            &expenses,
-            &settlements,
-            self.current_user.id,
-        );
+        self.refresh_derived_balances();
         if let Some(friend) = self.friends.iter_mut().find(|f| f.user.id == friend_id) {
-            friend.balance = round_cents(
-                friend
-                    .group_statuses
-                    .iter()
-                    .map(|status| status.balance)
-                    .sum(),
-            );
             friend.last_activity = today_label();
         }
-        self.recalculate_group_balances();
         let desc = if friend_owes_you {
             format!("{friend_name} settled up")
         } else {
@@ -884,6 +1040,36 @@ impl AppState {
         }
     }
 
+    /// Rebuilds every balance derived from expenses and settlement allocations.
+    /// Calling this from each mutation keeps Dashboard, Friends, Groups, and
+    /// detail pages consistent without an API reload.
+    fn refresh_derived_balances(&mut self) {
+        self.recalculate_group_balances();
+        self.refresh_friend_balances();
+    }
+
+    fn refresh_friend_balances(&mut self) {
+        let groups = self.groups.clone();
+        let expenses = self.expenses.clone();
+        let settlements = self.settlements.clone();
+        apply_friend_group_statuses(
+            &mut self.friends,
+            &groups,
+            &expenses,
+            &settlements,
+            self.current_user.id,
+        );
+        for friend in &mut self.friends {
+            friend.balance = round_cents(
+                friend
+                    .group_statuses
+                    .iter()
+                    .map(|status| status.balance)
+                    .sum(),
+            );
+        }
+    }
+
     fn apply_expense_balance_delta(&mut self, expense: &Expense, direction: f64) {
         for (user_id, delta) in expense_balance_deltas(expense, self.current_user.id) {
             if delta.abs() < 0.005 {
@@ -937,11 +1123,25 @@ impl AppState {
             uuid: String::new(),
             name: NON_GROUP_EXPENSES_GROUP_NAME.to_string(),
             emoji: "🧾".to_string(),
+            image_url: None,
+            created_by_uuid: self.current_user_uuid.clone(),
             member_ids,
-            your_balance: expenses
-                .iter()
-                .map(|expense| expense_effect_for_user(expense, self.current_user.id))
-                .sum::<f64>(),
+            member_roles: vec![],
+            expense_tags: vec![],
+            your_balance: round_cents(
+                expenses
+                    .iter()
+                    .map(|expense| expense_effect_for_user(expense, self.current_user.id))
+                    .sum::<f64>()
+                    + self
+                        .settlements
+                        .iter()
+                        .filter(|settlement| settlement.group_id.is_none())
+                        .map(|settlement| {
+                            settlement_effect_for_user(settlement, self.current_user.id)
+                        })
+                        .sum::<f64>(),
+            ),
         })
     }
 }
@@ -954,6 +1154,16 @@ pub fn expense_effect_for_user(expense: &Expense, current_user_id: u32) -> f64 {
         .map(|payment| payment.amount)
         .sum::<f64>();
     paid - expense.your_share
+}
+
+fn settlement_effect_for_user(settlement: &Settlement, current_user_id: u32) -> f64 {
+    if settlement.payer_id == current_user_id {
+        settlement.amount
+    } else if settlement.payee_id == current_user_id {
+        -settlement.amount
+    } else {
+        0.0
+    }
 }
 
 fn expense_balance_deltas(expense: &Expense, current_user_id: u32) -> Vec<(u32, f64)> {
@@ -1213,7 +1423,11 @@ mod payment_tests {
             uuid: uuid.to_string(),
             name: name.to_string(),
             emoji: "🧾".to_string(),
+            image_url: None,
+            created_by_uuid: CURRENT_UUID.to_string(),
             member_ids: vec![1, 2],
+            member_roles: vec![],
+            expense_tags: vec![],
             your_balance: 0.0,
         }
     }
@@ -1269,5 +1483,119 @@ mod payment_tests {
         );
         assert_eq!(request.allocations[0].payer_id.to_string(), FRIEND_UUID);
         assert_eq!(request.allocations[1].payer_id.to_string(), CURRENT_UUID);
+    }
+
+    #[test]
+    fn non_group_balance_includes_non_group_settlements() {
+        let current = user(1, CURRENT_UUID, "Akshay");
+        let friend_one = user(2, FRIEND_UUID, "Rohan");
+        let friend_two = user(3, SWATHI_UUID, "Sanskar");
+        let mut state = AppState::loading_state();
+        state.current_user = current.clone();
+        state.current_user_uuid = CURRENT_UUID.to_string();
+        state.users = vec![current, friend_one, friend_two];
+        state.expenses = vec![Expense {
+            id: 1,
+            uuid: String::new(),
+            created_by_uuid: Some(CURRENT_UUID.to_string()),
+            description: "Non-group expense".to_string(),
+            amount: 1_200.0,
+            payments: vec![ExpensePayment {
+                user_id: 1,
+                amount: 1_200.0,
+            }],
+            splits: vec![
+                ExpenseSplit {
+                    user_id: 2,
+                    amount: 600.0,
+                },
+                ExpenseSplit {
+                    user_id: 3,
+                    amount: 600.0,
+                },
+            ],
+            tags: vec![],
+            date: "Today".to_string(),
+            group_id: None,
+            your_share: 0.0,
+            settled: false,
+        }];
+
+        assert_eq!(
+            state.non_group_expenses_group().unwrap().your_balance,
+            1_200.0
+        );
+
+        state.settlements = vec![
+            Settlement {
+                payer_id: 2,
+                payee_id: 1,
+                amount: 600.0,
+                group_id: None,
+            },
+            Settlement {
+                payer_id: 3,
+                payee_id: 1,
+                amount: 600.0,
+                group_id: None,
+            },
+        ];
+
+        assert_eq!(state.non_group_expenses_group().unwrap().your_balance, 0.0);
+    }
+
+    #[test]
+    fn expense_and_settlement_mutations_refresh_every_derived_view() {
+        let current = user(1, CURRENT_UUID, "Akshay");
+        let friend_user = user(2, FRIEND_UUID, "Rohan");
+        let mut state = AppState::loading_state();
+        state.current_user = current.clone();
+        state.current_user_uuid = CURRENT_UUID.to_string();
+        state.users = vec![current, friend_user.clone()];
+        state.friends = vec![Friend {
+            id: 2,
+            user: friend_user,
+            balance: 0.0,
+            group_statuses: vec![],
+            last_activity: "Today".to_string(),
+        }];
+
+        state.add_expense(
+            "Lunch".to_string(),
+            100.0,
+            None,
+            vec![ExpensePayment {
+                user_id: 1,
+                amount: 100.0,
+            }],
+            vec![ExpenseSplit {
+                user_id: 2,
+                amount: 100.0,
+            }],
+            vec![],
+            0.0,
+        );
+
+        assert_eq!(state.friends[0].balance, 100.0);
+        assert_eq!(state.friends[0].group_statuses.len(), 1);
+        assert_eq!(state.friends[0].group_statuses[0].balance, 100.0);
+        assert_eq!(
+            state.non_group_expenses_group().unwrap().your_balance,
+            100.0
+        );
+
+        state.apply_payment(
+            2,
+            true,
+            &[PaymentAllocation {
+                group_id: None,
+                amount: 100.0,
+                friend_owes_you: true,
+            }],
+        );
+
+        assert_eq!(state.friends[0].balance, 0.0);
+        assert!(state.friends[0].group_statuses.is_empty());
+        assert_eq!(state.non_group_expenses_group().unwrap().your_balance, 0.0);
     }
 }

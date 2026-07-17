@@ -103,10 +103,14 @@ pub fn Dashboard() -> Element {
                 }
                 div { class: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4",
                     for g in groups.iter() {
-                        Link { to: Route::GroupDetail { id: g.id }, class: "px-5 py-4 hover:bg-gray-50 transition-colors",
+                        Link { to: Route::GroupDetail { id: g.route_id() }, class: "px-5 py-4 hover:bg-gray-50 transition-colors",
                             key: "{g.id}",
                             div { class: "flex items-center gap-2 mb-1",
-                                span { class: "text-xl", "{g.emoji}" }
+                                if let Some(image_url) = g.image_url.as_ref() {
+                                    img { src: "{image_url}", alt: "", class: "h-7 w-7 rounded-lg object-cover" }
+                                } else {
+                                    span { class: "text-xl", "{g.emoji}" }
+                                }
                                 p { class: "font-medium text-gray-900 text-sm truncate", "{g.name}" }
                             }
                             if crate::money::is_settled(g.your_balance) {

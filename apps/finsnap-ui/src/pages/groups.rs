@@ -99,11 +99,15 @@ fn GroupCard(
 }
 
 #[component]
-fn GroupCardActions(group_id: u32, mut confirm_delete_id: Signal<Option<u32>>) -> Element {
+fn GroupCardActions(
+    group_id: u32,
+    group_route_id: String,
+    mut confirm_delete_id: Signal<Option<u32>>,
+) -> Element {
     rsx! {
         div { class: "group-card-actions opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity",
             Link {
-                to: Route::EditGroup { id: group_id },
+                to: Route::GroupSettings { id: group_route_id },
                 class: "p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors",
                 title: "Edit",
                 PencilIcon { size: 16 }
@@ -180,12 +184,13 @@ fn GroupCardLink(
     mut confirm_delete_id: Signal<Option<u32>>,
 ) -> Element {
     let group_id = group.id;
+    let group_route_id = group.route_id();
 
     rsx! {
         div {
             div { class: "group-card-header mb-4",
-                Link { to: Route::GroupDetail { id: group.id }, class: "group-card-detail-link",
-                    GroupIcon { emoji: group.emoji.clone() }
+                Link { to: Route::GroupDetail { id: group_route_id.clone() }, class: "group-card-detail-link",
+                    GroupIcon { emoji: group.emoji.clone(), image_url: group.image_url.clone() }
                     p { class: "group-card-title truncate text-sm font-semibold text-gray-900 sm:text-base", "{group.name}" }
                     p { class: "group-card-meta text-xs text-gray-400", "{group.member_ids.len()} members" }
                     BalanceBadge { balance: group.your_balance }
@@ -193,13 +198,14 @@ fn GroupCardLink(
                 if can_manage {
                     GroupCardActions {
                         group_id,
+                        group_route_id: group_route_id.clone(),
                         confirm_delete_id,
                     }
                 } else {
                     div { class: "group-card-action-spacer" }
                 }
             }
-            Link { to: Route::GroupDetail { id: group.id }, class: "block",
+            Link { to: Route::GroupDetail { id: group_route_id }, class: "block",
                 GroupBalanceSummary { balance: group.your_balance }
             }
         }
@@ -207,10 +213,14 @@ fn GroupCardLink(
 }
 
 #[component]
-fn GroupIcon(emoji: String) -> Element {
+fn GroupIcon(emoji: String, image_url: Option<String>) -> Element {
     rsx! {
         div { class: "group-icon",
-            span { class: "group-icon-glyph", "{emoji}" }
+            if let Some(image_url) = image_url {
+                img { src: "{image_url}", alt: "", class: "h-full w-full rounded-[inherit] object-cover" }
+            } else {
+                span { class: "group-icon-glyph", "{emoji}" }
+            }
         }
     }
 }

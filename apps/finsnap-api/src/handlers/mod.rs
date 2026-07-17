@@ -1,6 +1,8 @@
 pub mod auth;
+pub mod expense_tags;
 pub mod expenses;
 pub mod friends;
+pub mod group_expense_tags;
 pub mod groups;
 pub mod payments;
 pub mod preferences;

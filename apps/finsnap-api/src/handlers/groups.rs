@@ -10,7 +10,10 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::middleware::AuthUser,
-    dto::group::{AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest},
+    dto::group::{
+        AddMemberRequest, CreateGroupRequest, GroupInviteResponse, GroupMember, GroupMemberRole,
+        GroupResponse, UpdateGroupMemberRoleRequest, UpdateGroupRequest,
+    },
     dto::user::ListResponse,
     error::{AppError, AppResult},
     models::expense::Expense,
@@ -23,11 +26,13 @@ pub async fn create_group(
     Json(req): Json<CreateGroupRequest>,
 ) -> AppResult<(StatusCode, Json<GroupResponse>)> {
     tracing::info!(name = %req.name, created_by = %user_id, "creating group");
-    let group = group_repo::create(&state.db, req.name, user_id)
+    let name = validated_name(req.name)?;
+    let image_url = normalized_image_url(req.image_url)?;
+    let group = group_repo::create(&state.db, name, image_url, user_id)
         .await
         .inspect_err(|e| tracing::error!("db error creating group: {e}"))?;
     tracing::info!(group_id = %group.id, "group row inserted, adding creator as member");
-    group_repo::add_member(&state.db, group.id, user_id)
+    group_repo::add_owner(&state.db, group.id, user_id)
         .await
         .inspect_err(|e| tracing::error!("db error adding member: {e}"))?;
     let members = group_repo::find_members(&state.db, group.id).await?;
@@ -118,6 +123,24 @@ pub async fn remove_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn update_member_role(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Path((group_id, member_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateGroupMemberRoleRequest>,
+) -> AppResult<Json<GroupMember>> {
+    crate::authz::require_group_creator(&state.db, group_id, user_id).await?;
+    if member_id == user_id || req.role == GroupMemberRole::Owner {
+        return Err(AppError::BadRequest(
+            "ownership is changed only through ownership transfer".to_string(),
+        ));
+    }
+    let member = group_repo::update_member_role(&state.db, group_id, member_id, req.role)
+        .await?
+        .ok_or_else(|| AppError::NotFound("group member not found".to_string()))?;
+    Ok(Json(member))
+}
+
 pub async fn update_group(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id): AuthUser,
@@ -126,7 +149,9 @@ pub async fn update_group(
 ) -> AppResult<Json<GroupResponse>> {
     // Only the creator can rename the group.
     crate::authz::require_group_creator(&state.db, id, user_id).await?;
-    let group = group_repo::update_name(&state.db, id, req.name)
+    let name = validated_name(req.name)?;
+    let image_url = normalized_image_url(req.image_url)?;
+    let group = group_repo::update_details(&state.db, id, name, image_url)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("group {id} not found")))?;
     let members = group_repo::find_members(&state.db, group.id).await?;
@@ -136,6 +161,115 @@ pub async fn update_group(
         members,
         member_ids,
     }))
+}
+
+pub async fn leave_group(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Path(group_id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    crate::authz::require_group_member(&state.db, group_id, user_id).await?;
+
+    if group_repo::is_creator(&state.db, group_id, user_id).await? {
+        let successor = group_repo::find_member_ids(&state.db, group_id)
+            .await?
+            .into_iter()
+            .find(|member_id| *member_id != user_id);
+        if let Some(successor_id) = successor {
+            group_repo::transfer_ownership(&state.db, group_id, successor_id).await?;
+            group_repo::remove_member(&state.db, group_id, user_id).await?;
+        } else {
+            group_repo::delete(&state.db, group_id).await?;
+        }
+    } else {
+        group_repo::remove_member(&state.db, group_id, user_id).await?;
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn create_invite(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Path(group_id): Path<Uuid>,
+) -> AppResult<(StatusCode, Json<GroupInviteResponse>)> {
+    crate::authz::require_group_member(&state.db, group_id, user_id).await?;
+    let group = group_repo::find_by_id(&state.db, group_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("group {group_id} not found")))?;
+    let token = group_repo::create_invite(&state.db, group_id, user_id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(GroupInviteResponse {
+            token,
+            group_id,
+            group_name: group.name,
+        }),
+    ))
+}
+
+pub async fn get_invite(
+    State(state): State<Arc<AppState>>,
+    AuthUser(_user_id): AuthUser,
+    Path(token): Path<Uuid>,
+) -> AppResult<Json<GroupInviteResponse>> {
+    let group = group_repo::find_invite_group(&state.db, token)
+        .await?
+        .ok_or_else(|| AppError::NotFound("group invitation not found".to_string()))?;
+    Ok(Json(GroupInviteResponse {
+        token,
+        group_id: group.id,
+        group_name: group.name,
+    }))
+}
+
+pub async fn join_with_invite(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id): AuthUser,
+    Path(token): Path<Uuid>,
+) -> AppResult<Json<GroupResponse>> {
+    let group = group_repo::find_invite_group(&state.db, token)
+        .await?
+        .ok_or_else(|| AppError::NotFound("group invitation not found".to_string()))?;
+    group_repo::add_member(&state.db, group.id, user_id).await?;
+    let members = group_repo::find_members(&state.db, group.id).await?;
+    let member_ids = members.iter().map(|member| member.user_id).collect();
+    Ok(Json(GroupResponse {
+        group,
+        members,
+        member_ids,
+    }))
+}
+
+fn validated_name(name: String) -> AppResult<String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("group name is required".to_string()));
+    }
+    if name.chars().count() > 100 {
+        return Err(AppError::BadRequest(
+            "group name must be at most 100 characters".to_string(),
+        ));
+    }
+    Ok(name)
+}
+
+fn normalized_image_url(image_url: Option<String>) -> AppResult<Option<String>> {
+    let Some(image_url) = image_url else {
+        return Ok(None);
+    };
+    let image_url = image_url.trim().to_string();
+    if image_url.is_empty() {
+        return Ok(None);
+    }
+    if image_url.len() > 2_048
+        || !(image_url.starts_with("https://") || image_url.starts_with("http://localhost"))
+    {
+        return Err(AppError::BadRequest(
+            "image URL must be HTTPS (localhost HTTP is allowed for development)".to_string(),
+        ));
+    }
+    Ok(Some(image_url))
 }
 
 pub async fn delete_group(

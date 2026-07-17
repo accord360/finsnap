@@ -1,5 +1,5 @@
 use crate::{
-    components::{icons::CategoryIcon, page_header::PageHeader},
+    components::page_header::PageHeader,
     models::{Expense, FriendGroupStatus},
     state::{payer_names, AppState, NON_GROUP_EXPENSES_GROUP_ID},
     theme, Route,
@@ -283,6 +283,12 @@ fn FriendGroupSection(
     current_user_id: u32,
 ) -> Element {
     let _currency = crate::money::use_currency();
+    let state = use_context::<Signal<AppState>>();
+    let group_route_id = state
+        .read()
+        .get_group(group_id)
+        .map(|group| group.route_id())
+        .unwrap_or_else(|| group_id.to_string());
     let can_settle = balance.abs() >= 0.005;
     rsx! {
         div { class: "surface-card",
@@ -293,7 +299,7 @@ fn FriendGroupSection(
                 }
                 if can_settle {
                     Link {
-                        to: Route::SettleFriendGroup { friend_id, group_id },
+                        to: Route::SettleFriendGroup { friend_id, group_id: group_route_id },
                         class: "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100",
                         HandshakeIcon { size: 14 }
                         "Settle {crate::money::format(balance.abs())}"
@@ -305,11 +311,22 @@ fn FriendGroupSection(
                     div { key: "{expense.id}", class: "flex items-center justify-between gap-3 px-4 py-4 sm:px-5",
                         div { class: "flex min-w-0 items-center gap-3",
                             div { class: "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600",
-                                CategoryIcon { category: expense.category.clone(), size: 20 }
+                                ReceiptIcon { size: 20 }
                             }
                             div { class: "min-w-0",
                                 p { class: "truncate text-sm font-medium text-gray-900", "{expense.description}" }
                                 p { class: "mt-0.5 text-xs text-gray-400", "{payer_names(expense, &users, current_user_id)} paid · {expense.date}" }
+                                if !expense.tags.is_empty() {
+                                    div { class: "mt-1.5 flex flex-wrap gap-1",
+                                        for tag in expense.tags.iter() {
+                                            span {
+                                                key: "{tag.uuid}",
+                                                class: "rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700",
+                                                "#{tag.name}"
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         div { class: "text-right",

@@ -1,8 +1,4 @@
-use crate::{
-    components::icons::CategoryIcon,
-    models::ExpenseCategory,
-    state::{AppState, ModalState},
-};
+use crate::state::{AppState, ModalState};
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 
@@ -78,7 +74,6 @@ pub fn ExpenseModal() -> Element {
             .map(|e| format!("{:.2}", e.amount))
             .unwrap_or_default()
     });
-    let mut category_idx = use_signal(|| 0usize);
     let mut group_id_sel = use_signal(move || preset_group);
     let mut payer_id = use_signal(move || {
         edit_expense
@@ -90,7 +85,6 @@ pub fn ExpenseModal() -> Element {
 
     let groups = state.read().groups.clone();
     let all_users = state.read().users.clone();
-    let categories = ExpenseCategory::all();
 
     // Rebuild split rows when the group selection changes
     use_effect(move || {
@@ -139,7 +133,6 @@ pub fn ExpenseModal() -> Element {
             return;
         }
 
-        let cat = ExpenseCategory::from_index(*category_idx.read());
         let gid = *group_id_sel.read();
         let paid_by_uid = *payer_id.read();
 
@@ -192,16 +185,23 @@ pub fn ExpenseModal() -> Element {
 
         if is_edit {
             let eid = edit_id.unwrap();
+            let existing_tags = state
+                .read()
+                .expenses
+                .iter()
+                .find(|expense| expense.id == eid)
+                .map(|expense| expense.tags.clone())
+                .unwrap_or_default();
             state.write().update_expense_local(
                 eid,
                 desc.clone(),
                 amt,
-                cat,
                 vec![crate::models::ExpensePayment {
                     user_id: paid_by_uid,
                     amount: amt,
                 }],
                 local_splits,
+                existing_tags,
                 gid,
                 your_share,
             );
@@ -247,13 +247,13 @@ pub fn ExpenseModal() -> Element {
             let local_id = state.write().add_expense(
                 desc.clone(),
                 amt,
-                cat,
                 gid,
                 vec![crate::models::ExpensePayment {
                     user_id: paid_by_uid,
                     amount: amt,
                 }],
                 local_splits,
+                vec![],
                 your_share,
             );
 
@@ -278,6 +278,8 @@ pub fn ExpenseModal() -> Element {
                                         .unwrap_or_default(),
                                 }],
                                 splits: api_splits,
+                                personal_tag_ids: vec![],
+                                group_tag_ids: vec![],
                             })
                             .await
                         {
@@ -362,34 +364,6 @@ pub fn ExpenseModal() -> Element {
                                         value: "{u.id}",
                                         selected: *payer_id.read() == u.id,
                                         if u.id == current_user_id { "You" } else { "{u.name}" }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Category
-                    div {
-                        label { class: "block text-sm font-medium text-gray-700 mb-1.5", "Category" }
-                        div { class: "flex flex-wrap gap-2",
-                            for (i, cat) in categories.iter().enumerate() {
-                                {
-                                    let i2 = i;
-                                    let selected = *category_idx.read() == i;
-                                    let cls = if selected {
-                                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 border border-emerald-300 cursor-pointer"
-                                    } else {
-                                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-transparent hover:border-gray-300 cursor-pointer"
-                                    };
-                                    rsx! {
-                                        button {
-                                            key: "{i}",
-                                            r#type: "button",
-                                            class: cls,
-                                            onclick: move |_| category_idx.set(i2),
-                                            CategoryIcon { category: cat.clone(), size: 16 }
-                                            span { "{cat.label()}" }
-                                        }
                                     }
                                 }
                             }

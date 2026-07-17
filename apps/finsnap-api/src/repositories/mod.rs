@@ -6,6 +6,8 @@
 // In Rust we skip the struct receiver and pass &PgPool directly — same semantics,
 // less indirection for a project of this size.
 pub mod expense_repo;
+pub mod expense_tag_repo;
+pub mod group_expense_tag_repo;
 pub mod group_repo;
 pub mod payment_repo;
 pub mod preferences_repo;

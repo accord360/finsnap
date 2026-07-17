@@ -18,7 +18,10 @@ use tracing::Level;
 use crate::{
     AppState,
     auth::middleware::require_auth,
-    handlers::{auth, expenses, friends, groups, payments, preferences, settlements, users},
+    handlers::{
+        auth, expense_tags, expenses, friends, group_expense_tags, groups, payments, preferences,
+        settlements, users,
+    },
 };
 
 pub fn build(state: Arc<AppState>) -> Router {
@@ -67,6 +70,19 @@ pub fn build(state: Arc<AppState>) -> Router {
             post(expenses::create_expense).get(expenses::list_expenses),
         )
         .route(
+            "/expense-tags",
+            post(expense_tags::create_tag).get(expense_tags::list_tags),
+        )
+        .route(
+            "/expenses/{id}/tags",
+            get(expense_tags::get_expense_tags).put(expense_tags::update_expense_tags),
+        )
+        .route(
+            "/expenses/{id}/group-tags",
+            get(group_expense_tags::get_expense_group_tags)
+                .put(group_expense_tags::update_expense_group_tags),
+        )
+        .route(
             "/expenses/{id}",
             get(expenses::get_expense)
                 .put(expenses::update_expense)
@@ -84,8 +100,28 @@ pub fn build(state: Arc<AppState>) -> Router {
         )
         .route("/groups/{id}/members", post(groups::add_member))
         .route(
+            "/groups/{id}/members/{user_id}/role",
+            axum::routing::put(groups::update_member_role),
+        )
+        .route(
+            "/groups/{id}/expense-tags",
+            get(group_expense_tags::list_group_tags).post(group_expense_tags::create_group_tag),
+        )
+        .route(
+            "/groups/{id}/expense-tags/{tag_id}",
+            axum::routing::put(group_expense_tags::update_group_tag)
+                .delete(group_expense_tags::delete_group_tag),
+        )
+        .route("/groups/{id}/leave", post(groups::leave_group))
+        .route("/groups/{id}/invites", post(groups::create_invite))
+        .route(
             "/groups/{id}/members/{user_id}",
             axum::routing::delete(groups::remove_member),
+        )
+        .route("/group-invites/{token}", get(groups::get_invite))
+        .route(
+            "/group-invites/{token}/join",
+            post(groups::join_with_invite),
         )
         .route("/groups/{id}/expenses", get(groups::list_group_expenses))
         .route("/payments", post(payments::create_payment))

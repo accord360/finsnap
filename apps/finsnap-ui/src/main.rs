@@ -15,9 +15,20 @@ use auth::AuthState;
 use components::{bottom_nav::BottomNav, expense_modal::ExpenseModal, sidebar::Sidebar};
 use dioxus_icons::lucide::{LoaderCircle, SearchX};
 use pages::{
-    activity::Activity, dashboard::Dashboard, friend_detail::FriendDetail, friends::Friends,
-    group_detail::GroupDetail, group_form::GroupForm, groups::Groups, landing::Landing,
-    new_expense::NewExpense, profile::Profile, settings::Settings, settlement::SettlementPayment,
+    activity::Activity,
+    dashboard::Dashboard,
+    friend_detail::FriendDetail,
+    friends::Friends,
+    group_detail::GroupDetail,
+    group_form::GroupForm,
+    group_settings::{GroupInviteJoinPage, GroupSettingsPage},
+    group_settlement::GroupSettlementPage,
+    groups::Groups,
+    landing::Landing,
+    new_expense::NewExpense,
+    profile::Profile,
+    settings::Settings,
+    settlement::SettlementPayment,
 };
 use preferences::PreferencesState;
 use state::{AppState, ModalState};
@@ -64,15 +75,21 @@ pub enum Route {
         #[route("/groups/new")]
         NewGroup {},
         #[route("/groups/:id")]
-        GroupDetail { id: u32 },
+        GroupDetail { id: String },
+        #[route("/groups/:group_id/settle")]
+        GroupSettlement { group_id: String },
+        #[route("/groups/:id/settings")]
+        GroupSettings { id: String },
+        #[route("/groups/join/:token")]
+        GroupInviteJoin { token: String },
         #[route("/groups/:id/edit")]
-        EditGroup { id: u32 },
+        EditGroup { id: String },
         #[route("/expenses/new")]
         NewExpenseRoot {},
         #[route("/expenses/:id/edit")]
         EditExpense { id: u32 },
         #[route("/groups/:id/expenses/new")]
-        NewGroupExpense { id: u32 },
+        NewGroupExpense { id: String },
         #[route("/friends")]
         Friends {},
         #[route("/friends/:id")]
@@ -80,7 +97,7 @@ pub enum Route {
         #[route("/friends/:friend_id/settle")]
         SettleFriend { friend_id: u32 },
         #[route("/friends/:friend_id/groups/:group_id/settle")]
-        SettleFriendGroup { friend_id: u32, group_id: u32 },
+        SettleFriendGroup { friend_id: u32, group_id: String },
         #[route("/activity")]
         Activity {},
         #[route("/profile")]
@@ -207,13 +224,38 @@ fn SettleFriend(friend_id: u32) -> Element {
 }
 
 #[component]
-fn SettleFriendGroup(friend_id: u32, group_id: u32) -> Element {
-    rsx! { SettlementPayment { friend_id, group_id: Some(group_id) } }
+fn SettleFriendGroup(friend_id: u32, group_id: String) -> Element {
+    let state = use_context::<Signal<AppState>>();
+    let local_group_id = state
+        .read()
+        .get_group_by_route_id(&group_id)
+        .map(|group| group.id);
+    rsx! { SettlementPayment { friend_id, group_id: local_group_id } }
 }
 
 #[component]
-fn NewGroupExpense(id: u32) -> Element {
-    rsx! { NewExpense { preset_group_id: Some(id), edit_expense_id: None } }
+fn GroupSettlement(group_id: String) -> Element {
+    rsx! { GroupSettlementPage { group_id } }
+}
+
+#[component]
+fn GroupSettings(id: String) -> Element {
+    rsx! { GroupSettingsPage { id } }
+}
+
+#[component]
+fn GroupInviteJoin(token: String) -> Element {
+    rsx! { GroupInviteJoinPage { token } }
+}
+
+#[component]
+fn NewGroupExpense(id: String) -> Element {
+    let state = use_context::<Signal<AppState>>();
+    let local_group_id = state
+        .read()
+        .get_group_by_route_id(&id)
+        .map(|group| group.id);
+    rsx! { NewExpense { preset_group_id: local_group_id, edit_expense_id: None } }
 }
 
 #[component]
@@ -222,8 +264,13 @@ fn NewGroup() -> Element {
 }
 
 #[component]
-fn EditGroup(id: u32) -> Element {
-    rsx! { GroupForm { edit_group_id: Some(id) } }
+fn EditGroup(id: String) -> Element {
+    let state = use_context::<Signal<AppState>>();
+    let local_group_id = state
+        .read()
+        .get_group_by_route_id(&id)
+        .map(|group| group.id);
+    rsx! { GroupForm { edit_group_id: local_group_id } }
 }
 
 #[component]

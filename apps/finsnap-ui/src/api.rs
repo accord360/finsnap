@@ -9,8 +9,13 @@ pub use finsnap_shared::common::ListResponse;
 pub use finsnap_shared::expense::{
     CreateExpenseRequest, Expense, ExpenseResponse, PaymentInput, SplitInput, UpdateExpenseRequest,
 };
+pub use finsnap_shared::expense_tag::{
+    CreateExpenseTagRequest, CreateGroupExpenseTagRequest, ExpenseTag, GroupExpenseTag,
+    UpdateExpenseTagsRequest, UpdateGroupExpenseTagRequest, UpdateGroupExpenseTagsRequest,
+};
 pub use finsnap_shared::group::{
-    AddMemberRequest, CreateGroupRequest, GroupResponse, UpdateGroupRequest,
+    AddMemberRequest, CreateGroupRequest, GroupInviteResponse, GroupMemberRole, GroupResponse,
+    UpdateGroupMemberRoleRequest, UpdateGroupRequest,
 };
 pub use finsnap_shared::payment::{CreatePaymentRequest, Payment, SettlementAllocationInput};
 pub use finsnap_shared::preferences::{Preferences, UserPreferences};
@@ -394,6 +399,148 @@ pub async fn fetch_expense(id: &str) -> Result<ExpenseResponse, String> {
     }
 }
 
+pub async fn fetch_expense_tags() -> Result<Vec<ExpenseTag>, String> {
+    let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/expense-tags"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        let list: ListResponse<ExpenseTag> = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(list.data)
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn create_expense_tag(name: &str) -> Result<ExpenseTag, String> {
+    let resp = auth_request(reqwest::Method::POST, format!("{API_BASE}/expense-tags"))
+        .json(&CreateExpenseTagRequest {
+            name: name.to_string(),
+        })
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn update_expense_tags(
+    expense_id: &str,
+    tag_ids: Vec<uuid::Uuid>,
+) -> Result<Vec<ExpenseTag>, String> {
+    let resp = auth_request(
+        reqwest::Method::PUT,
+        format!("{API_BASE}/expenses/{expense_id}/tags"),
+    )
+    .json(&UpdateExpenseTagsRequest { tag_ids })
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        let list: ListResponse<ExpenseTag> = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(list.data)
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn fetch_group_expense_tags(group_id: &str) -> Result<Vec<GroupExpenseTag>, String> {
+    let resp = auth_request(
+        reqwest::Method::GET,
+        format!("{API_BASE}/groups/{group_id}/expense-tags"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        let list: ListResponse<GroupExpenseTag> = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(list.data)
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn create_group_expense_tag(
+    group_id: &str,
+    name: &str,
+) -> Result<GroupExpenseTag, String> {
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/groups/{group_id}/expense-tags"),
+    )
+    .json(&CreateGroupExpenseTagRequest {
+        name: name.to_string(),
+    })
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn update_group_expense_tag(
+    group_id: &str,
+    tag_id: &str,
+    name: &str,
+) -> Result<GroupExpenseTag, String> {
+    let resp = auth_request(
+        reqwest::Method::PUT,
+        format!("{API_BASE}/groups/{group_id}/expense-tags/{tag_id}"),
+    )
+    .json(&UpdateGroupExpenseTagRequest {
+        name: name.to_string(),
+    })
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn delete_group_expense_tag(group_id: &str, tag_id: &str) -> Result<(), String> {
+    let resp = auth_request(
+        reqwest::Method::DELETE,
+        format!("{API_BASE}/groups/{group_id}/expense-tags/{tag_id}"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn update_expense_group_tags(
+    expense_id: &str,
+    tag_ids: Vec<uuid::Uuid>,
+) -> Result<Vec<GroupExpenseTag>, String> {
+    let resp = auth_request(
+        reqwest::Method::PUT,
+        format!("{API_BASE}/expenses/{expense_id}/group-tags"),
+    )
+    .json(&UpdateGroupExpenseTagsRequest { tag_ids })
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        let list: ListResponse<GroupExpenseTag> = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(list.data)
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
 pub async fn fetch_balances() -> Result<UserBalances, String> {
     let resp = auth_request(reqwest::Method::GET, format!("{API_BASE}/friends"))
         .send()
@@ -545,6 +692,71 @@ pub async fn delete_group(id: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if resp.status().is_success() {
         Ok(())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn leave_group(id: &str) -> Result<(), String> {
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/groups/{id}/leave"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn update_group_member_role(
+    group_id: &str,
+    user_id: &str,
+    role: GroupMemberRole,
+) -> Result<finsnap_shared::group::GroupMember, String> {
+    let resp = auth_request(
+        reqwest::Method::PUT,
+        format!("{API_BASE}/groups/{group_id}/members/{user_id}/role"),
+    )
+    .json(&UpdateGroupMemberRoleRequest { role })
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn create_group_invite(id: &str) -> Result<GroupInviteResponse, String> {
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/groups/{id}/invites"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        Err(api_error(resp).await)
+    }
+}
+
+pub async fn join_group_invite(token: &str) -> Result<GroupResponse, String> {
+    let resp = auth_request(
+        reqwest::Method::POST,
+        format!("{API_BASE}/group-invites/{token}/join"),
+    )
+    .send()
+    .await
+    .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
     } else {
         Err(api_error(resp).await)
     }

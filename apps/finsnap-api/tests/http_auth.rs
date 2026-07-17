@@ -123,7 +123,7 @@ async fn cross_user_group_access_is_forbidden(pool: sqlx::PgPool) {
 
     // Owner creates a group; intruder has a valid token but no membership.
     use finsnap_api::repositories::group_repo;
-    let group = group_repo::create(&pool, "Secret".into(), owner.id)
+    let group = group_repo::create(&pool, "Secret".into(), None, owner.id)
         .await
         .unwrap();
     group_repo::add_member(&pool, group.id, owner.id)
@@ -192,17 +192,22 @@ async fn cross_user_expense_access_is_forbidden(pool: sqlx::PgPool) {
     use finsnap_api::repositories::expense_repo;
     let (expense, _, _) = expense_repo::create(
         &pool,
-        "Dinner".into(),
-        Decimal::from(60),
-        None,
-        vec![PaymentInput {
-            user_id: payer.id,
-            amount: Decimal::from(60),
-        }],
-        vec![SplitInput {
-            user_id: payer.id,
-            amount: Decimal::from(60),
-        }],
+        expense_repo::CreateExpenseParams {
+            created_by: payer.id,
+            description: "Dinner".into(),
+            total_amount: Decimal::from(60),
+            group_id: None,
+            payments: vec![PaymentInput {
+                user_id: payer.id,
+                amount: Decimal::from(60),
+            }],
+            splits: vec![SplitInput {
+                user_id: payer.id,
+                amount: Decimal::from(60),
+            }],
+            personal_tag_ids: vec![],
+            group_tag_ids: vec![],
+        },
     )
     .await
     .unwrap();

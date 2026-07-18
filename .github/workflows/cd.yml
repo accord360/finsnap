@@ -1,12 +1,12 @@
-name: Build & Push Docker Images
+name: Build, Push & Propose Docker Images
 
-# Builds and pushes the API and web images to GHCR, tagged with the short commit
-# hash of the built commit. The final step publishes the complete image URLs in
-# the workflow log and GitHub Actions job summary for downstream consumers.
+# Builds and pushes the API and web images to GHCR, then opens a PR in the infra
+# repo that pins the ArgoCD manifests to the new tag. Deployment only happens
+# after that PR is reviewed and merged.
 #
-# Runs only on demand via "Run workflow" (workflow_dispatch). The commit to ship
-# is the HEAD of the branch selected in "Use workflow from", and both images are
-# tagged with that branch HEAD's short SHA.
+# Runs only on demand via "Run workflow" (workflow_dispatch). Both images are
+# tagged with the selected source branch's HEAD SHA, and the infra PR always
+# targets the dev branch.
 on:
   workflow_dispatch: {}
 
@@ -16,8 +16,12 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
+  OWNER: awwwkshay
   API_IMAGE: ghcr.io/awwwkshay/finsnap-api
   WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
+  INFRA_REPO: awwwkshay/awwwkshay-infra
+  # Image tags live in the shared base consumed by every cluster overlay.
+  KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap/base
 
 jobs:
   build:
@@ -126,4 +130,153 @@ jobs:
             echo "| Web | \`${web_url}\` | \`${web_digest_url}\` |"
             echo
             echo "Source commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  propose:
+    name: Open infra deployment PR
+    needs: build
+    runs-on: ubuntu-latest
+    # Makes an environment-scoped INFRA_REPO_TOKEN available, if the secret is
+    # configured on the dev GitHub Environment instead of at repository scope.
+    environment: dev
+    env:
+      TAG: ${{ needs.build.outputs.image_tag }}
+      DEPLOY_ENV: dev
+      BASE_BRANCH: dev
+    steps:
+      - name: Checkout infra repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.INFRA_REPO }}
+          ref: ${{ env.BASE_BRANCH }}
+          token: ${{ secrets.INFRA_REPO_TOKEN }}
+          path: infra
+
+      # Full history is needed to produce a changelog from the currently
+      # deployed image tag to the commit that was just built.
+      - name: Checkout application source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          path: mono
+
+      - name: Install kustomize
+        run: |
+          version=v5.4.3
+          curl -sfL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${version}/kustomize_${version}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kustomize
+
+      - name: Pin image tags
+        id: pin
+        working-directory: infra/${{ env.KUSTOMIZE_DIR }}
+        run: |
+          old_tag="$(awk '/name: finsnap-api/{found=1} found && /newTag:/{print $2; exit}' kustomization.yaml)"
+          echo "old_tag=${old_tag}" >> "$GITHUB_OUTPUT"
+
+          kustomize edit set image "finsnap-api=${API_IMAGE}:${TAG}"
+          kustomize edit set image "finsnap-web=${WEB_IMAGE}:${TAG}"
+
+          echo "Pinned finsnap-api and finsnap-web to ${TAG}:"
+          grep -A7 '^images:' kustomization.yaml
+
+      - name: Detect manifest changes
+        id: diff
+        working-directory: infra
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The ${DEPLOY_ENV} branch already pins both images to ${TAG}."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build changelog
+        id: changelog
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: mono
+        env:
+          OLD_TAG: ${{ steps.pin.outputs.old_tag }}
+        run: |
+          if [ -n "${OLD_TAG}" ] && git cat-file -e "${OLD_TAG}^{commit}" 2>/dev/null; then
+            log="$(git log --pretty='- %s (%h)' "${OLD_TAG}..${TAG}")"
+            [ -n "${log}" ] || log="_No new commits between \`${OLD_TAG}\` and \`${TAG}\`._"
+          else
+            log="_Previous tag \`${OLD_TAG:-none}\` was not found in application history; changelog unavailable._"
+          fi
+
+          {
+            echo "body<<CHANGELOG_EOF"
+            echo "${log}"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update pull request
+        id: pr
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: infra
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_REPO_TOKEN }}
+          OLD_TAG: ${{ steps.pin.outputs.old_tag }}
+          CHANGELOG: ${{ steps.changelog.outputs.body }}
+        run: |
+          branch="deploy/${DEPLOY_ENV}-${TAG}"
+          title="deploy(${DEPLOY_ENV}): finsnap images ${TAG}"
+
+          git config user.name "finsnap-ci[bot]"
+          git config user.email "finsnap-ci@users.noreply.github.com"
+          git checkout -B "${branch}"
+          git add "${KUSTOMIZE_DIR}/kustomization.yaml"
+          git commit -m "${title}"
+
+          # Record the current remote branch tip, when present, so the guarded
+          # force-push can safely update a PR created by an earlier rerun.
+          if git ls-remote --exit-code --heads origin "${branch}" >/dev/null; then
+            git fetch origin "${branch}:refs/remotes/origin/${branch}"
+          fi
+          git push --force-with-lease --set-upstream origin "${branch}"
+
+          body_file="${RUNNER_TEMP}/infra-pr-body.md"
+          {
+            printf 'Automated image bump from [`%s@%s`](https://github.com/%s/commit/%s).\n\n' \
+              "${GITHUB_REPOSITORY}" "${TAG}" "${GITHUB_REPOSITORY}" "${GITHUB_SHA}"
+            printf '| Image | New tag |\n| --- | --- |\n'
+            printf '| finsnap-api | `%s` |\n' "${TAG}"
+            printf '| finsnap-web | `%s` |\n\n' "${TAG}"
+            printf '**Environment:** `%s`  \n' "${DEPLOY_ENV}"
+            printf '**Previously deployed:** `%s`\n\n' "${OLD_TAG:-none}"
+            printf '### Changes\n\n%s\n\n' "${CHANGELOG}"
+            printf '%s\n' '---'
+            printf 'Merging this PR updates the ArgoCD-tracked manifests for **%s**.\n' "${DEPLOY_ENV}"
+          } > "${body_file}"
+
+          head="${OWNER}:${branch}"
+          pr_url="$(gh pr list --repo "${INFRA_REPO}" --state open \
+            --base "${BASE_BRANCH}" --head "${head}" --json url --jq '.[0].url')"
+
+          if [ -n "${pr_url}" ]; then
+            gh pr edit "${pr_url}" --repo "${INFRA_REPO}" \
+              --title "${title}" --body-file "${body_file}"
+          else
+            pr_url="$(gh pr create --repo "${INFRA_REPO}" --base "${BASE_BRANCH}" \
+              --head "${head}" --title "${title}" --body-file "${body_file}")"
+          fi
+
+          echo "url=${pr_url}" >> "$GITHUB_OUTPUT"
+          echo "Infra PR: ${pr_url}"
+
+      - name: Summarize deployment proposal
+        env:
+          CHANGED: ${{ steps.diff.outputs.changed }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          {
+            echo "## Deployment proposal"
+            echo
+            if [ "${CHANGED}" = "true" ]; then
+              echo "Created or updated [the ${DEPLOY_ENV} infra PR](${PR_URL}) for image tag \`${TAG}\`."
+              echo "Merge that PR to let ArgoCD deploy the images."
+            else
+              echo "The \`${BASE_BRANCH}\` infra branch already pins both images to \`${TAG}\`; no PR was needed."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

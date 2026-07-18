@@ -45,7 +45,7 @@ const APPLE_TOUCH_ICON: Asset = asset!("/assets/web/apple-touch-icon.png");
 const WEB_MANIFEST: Asset = asset!("/assets/web/site.webmanifest");
 // PWA install icons are named inside `site.webmanifest`, a static JSON file
 // that can't embed hashed asset URLs. We disable the content hash so these
-// serve at their stable source paths `/assets/web/android-chrome-<size>.png`,
+// serve at Dioxus' stable flattened paths `/assets/android-chrome-<size>.png`,
 // which is exactly what the manifest's `icons[].src` entries point at.
 // `#[used]` keeps them in the binary even though no Rust code references them
 // (the manifest references them from outside Rust) — required for unhashed

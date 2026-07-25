@@ -16,10 +16,10 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  OWNER: awwwkshay
-  API_IMAGE: ghcr.io/awwwkshay/finsnap-api
-  WEB_IMAGE: ghcr.io/awwwkshay/finsnap-web
-  INFRA_REPO: awwwkshay/awwwkshay-infra
+  OWNER: awwwkshay-org
+  API_IMAGE: ghcr.io/awwwkshay-org/finsnap-api
+  WEB_IMAGE: ghcr.io/awwwkshay-org/finsnap-web
+  INFRA_REPO: awwwkshay-org/awwwkshay-infra
   # Image tags live in the shared base consumed by every cluster overlay.
   KUSTOMIZE_DIR: k8s/argocd/workloads/finsnap/base
 
@@ -136,9 +136,6 @@ jobs:
     name: Open infra deployment PR
     needs: build
     runs-on: ubuntu-latest
-    # Makes an environment-scoped INFRA_REPO_TOKEN available, if the secret is
-    # configured on the dev GitHub Environment instead of at repository scope.
-    environment: dev
     env:
       TAG: ${{ needs.build.outputs.image_tag }}
       DEPLOY_ENV: dev
